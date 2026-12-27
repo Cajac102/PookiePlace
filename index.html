@@ -11,6 +11,10 @@
   main { max-width: 640px; margin: 0 auto; padding: 16px; }
   h1 { font-size: 1.3rem; margin: 8px 0 12px; }
   h2 { font-size: 1.05rem; margin: 20px 0 8px; }
+  h3 { font-size: .95rem; margin: 14px 0 2px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+  .bread label { flex: 0 0 auto; font-weight: 600; }
+  .bread input[type=number] { flex: 0 0 80px; width: 80px; padding: 9px; border: 1px solid var(--line); border-radius: 8px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
   nav { display:flex; gap:6px; margin-bottom:12px; }
   nav button { flex:1; padding:10px; border:1px solid var(--line); background:var(--card); border-radius:10px; font-size:1rem; cursor:pointer; }
@@ -43,11 +47,8 @@
 <body>
 <main>
 
-  <!-- ====== CONFIG: paste your Supabase values (Project Settings -> API) ====== -->
-  <script>
-    const SUPABASE_URL = "https://lfzratzaewxbylyljtpm.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_BK1YIrzL6UGajfLC-iC94g_MNFPZNbu";   // the anon/public key is safe here. NEVER paste the service_role key.
-  </script>
+  <!-- Your Supabase URL and key live in config.js (same folder) -->
+  <script src="./config.js"></script>
 
   <h1>🍽️ Our Dinner Planner</h1>
 
@@ -111,7 +112,59 @@ function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); retu
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
 function showErr(e) { $("globalErr").textContent = e ? (e.message || String(e)) : ""; }
 async function check(promise) { const r = await promise; if (r.error) { showErr(r.error); throw r.error; } showErr(""); return r.data; }
-function fmtQty(n) { return Number.isInteger(n) ? String(n) : String(Math.round(n*100)/100); }
+function num(n) { return String(Math.round(n * 100) / 100); }
+function fmtQty(n) { return num(n); }
+
+// 2.75 -> "2¾", 0.33 -> "⅓"
+function fmtFrac(n) {
+  const w = Math.floor(n + 1e-9), f = n - w;
+  for (const [v, s] of [[0,""],[0.25,"¼"],[1/3,"⅓"],[0.5,"½"],[2/3,"⅔"],[0.75,"¾"],[1,""]]) {
+    if (Math.abs(f - v) < 0.04) { const W = v === 1 ? w + 1 : w; return (W > 0 ? String(W) : "") + s || "0"; }
+  }
+  return num(n);
+}
+
+/* ---------- units: tsp+tbsp, g+kg, ml+l merge into one line ---------- */
+function unitFamily(unit) {
+  const u = (unit || "").toLowerCase();
+  const map = { tsp:["spoon",1], tl:["spoon",1], tbsp:["spoon",3], el:["spoon",3],
+                g:["mass",1], kg:["mass",1000], ml:["vol",1], cl:["vol",10], dl:["vol",100], l:["vol",1000] };
+  return map[u] ? { fam: map[u][0], factor: map[u][1], raw: u } : { fam: u, factor: 1, raw: u };
+}
+function fmtAmount(fam, total, raw) {
+  if (fam === "spoon") {                       // total is in tsp
+    if (total < 3 - 0.04) return `${fmtFrac(total)} tsp`;
+    let tbsp = Math.floor(total / 3 + 1e-9), rem = total - tbsp * 3;
+    if (3 - rem < 0.04) { tbsp++; rem = 0; }
+    return rem < 0.04 ? `${tbsp} tbsp` : `${tbsp} tbsp + ${fmtFrac(rem)} tsp`;
+  }
+  if (fam === "mass") return total >= 1000 ? `${num(total / 1000)} kg` : `${num(total)} g`;
+  if (fam === "vol")  return total >= 1000 ? `${num(total / 1000)} l`  : `${num(total)} ml`;
+  return fmtFrac(total) + (raw ? " " + raw : "");
+}
+
+/* ---------- aisles ---------- */
+const AISLE_ORDER = ["🥬 Fruit & vegetables","🥩 Meat & fish","🧀 Dairy, eggs & chilled","🍞 Bakery",
+  "🍝 Pasta, rice & canned","🫒 Oils, sauces & condiments","🥜 Baking, nuts & breakfast",
+  "🧂 Spices & seasoning","🧊 Frozen","🧻 Household","🛒 Other"];
+// First match wins, so order matters (e.g. "garlic powder" must hit spices before "garlic" hits produce).
+const AISLE_RULES = [
+  ["🧊 Frozen",   /^frozen\b/],
+  ["🍞 Bakery",   /\b(buns?|bread|baguette|rolls?|wraps?|tortillas?)\b/],
+  ["🧻 Household",/\b(toilet|paper|soap|detergent|sponge|foil|tissues?|shampoo|toothpaste|cleaner|laundry|dishwasher)\b/],
+  ["🥜 Baking, nuts & breakfast", /(walnut|\bnuts?\b|almond|chia|sesame seeds?|baking|cornstarch|flour|vanilla|sugar|\boats\b|cereal|muesli)/],
+  ["🧂 Spices & seasoning", /(powder|oregano|chilli|chili|paprika|nutmeg|cumin|cinnamon|cayenne|seasoning|\bsalt\b|fleur|rosemary|thyme|nutritional yeast|spice|curry|turmeric)/],
+  ["🥬 Fruit & vegetables", /^garlic\b/],   // "garlic, minced" would otherwise match "mince" (meat)
+  ["🍝 Pasta, rice & canned", /(canned|\bcan\b|chickpea|tomato paste|sugo|sweetcorn|broth|stock|pasta|macaroni|orzo|bulgur|quinoa|\brice\b|noodle|lentil|\bbeans?\b|couscous|spaghetti|fettuccine)/],
+  ["🫒 Oils, sauces & condiments", /(\boil\b|vinegar|aioli|pesto|honey|maple|tahini|mayo|ketchup|mustard|sauce|\bjam\b)/],
+  ["🥩 Meat & fish", /(chicken|bacon|beef|mince|salmon|fish|tuna|shrimp|prawn|\bham\b|sausage|pork|lamb|turkey|steak|meat)/],
+  ["🧀 Dairy, eggs & chilled", /(milk|cheese|butter|cream|\beggs?\b|kefir|burrata|halloumi|parmesan|mozzarella|ricotta|cheddar|yogh?urt|hummus|gnocchi|skyr|quark|feta|tofu)/],
+  ["🥬 Fruit & vegetables", /(tomato|aubergine|eggplant|garlic|spinach|avocado|cucumber|lettuce|potato|lemon|lime|kiwi|radish|onion|chive|mango|jalap|pepper|cauliflower|banana|basil|parsley|cilantro|coriander|dill|pomegranate|apple|carrot|broccoli|courgette|zucchini|mushroom|celery|ginger|orange|berr|grape|salad|rocket|herb|mint|leek|cabbage)/],
+];
+function aisleOf(lname) {
+  for (const [aisle, re] of AISLE_RULES) if (re.test(lname)) return aisle;
+  return "🛒 Other";
+}
 
 function parseIngredient(line) {
   line = line.trim();
@@ -224,13 +277,20 @@ async function renderGroceries() {
     const rec = recipes.find(r => r.id === p.recipe_id);
     if (!rec) continue;
     for (const ing of rec.ingredients) {
-      const key = ing.name.trim().toLowerCase() + "|" + (ing.unit || "");
-      const cur = agg.get(key) || { key, name: ing.name.trim(), unit: ing.unit || "", qty: 0, hasQty: false };
-      if (ing.quantity !== null && ing.quantity !== undefined) { cur.qty += Number(ing.quantity); cur.hasQty = true; }
+      const name = ing.name.trim(), lname = name.toLowerCase();
+      const { fam, factor, raw } = unitFamily(ing.unit);
+      const key = lname + "|" + fam;
+      const cur = agg.get(key) || { key, name, lname, fam, raw, total: 0, hasQty: false };
+      if (ing.quantity !== null && ing.quantity !== undefined) { cur.total += Number(ing.quantity) * factor; cur.hasQty = true; }
       agg.set(key, cur);
     }
   }
-  const items = [...agg.values()].sort((a, b) => a.name.localeCompare(b.name));
+  // If an ingredient appears with a quantity somewhere, drop the quantity-less duplicate lines.
+  const withQty = new Set([...agg.values()].filter(i => i.hasQty).map(i => i.lname));
+  const items = [...agg.values()].filter(i => i.hasQty || !withQty.has(i.lname));
+
+  const groups = {};
+  for (const i of items) (groups[aisleOf(i.lname)] ||= []).push(i);
 
   const line = (key, label, done, extraId) => `
     <div class="item ${done ? "done" : ""}">
@@ -239,12 +299,24 @@ async function renderGroceries() {
       ${extraId ? `<button class="btn ghost small" data-del="${extraId}">✕</button>` : ""}
     </div>`;
 
+  const aisleHtml = AISLE_ORDER.filter(a => groups[a]).map(a => `
+      <h3>${a}</h3>
+      ${groups[a].sort((x, y) => x.name.localeCompare(y.name)).map(i =>
+        line(i.key, `${i.hasQty ? fmtAmount(i.fam, i.total, i.raw) + " " : ""}${esc(i.name)}`, !!checked[i.key])).join("")}`).join("");
+
   el.innerHTML = `
     <div class="card">
-      ${items.length ? items.map(i => line(i.key,
-          `${i.hasQty ? fmtQty(i.qty) + (i.unit ? " " + esc(i.unit) : "") + " " : ""}${esc(i.name)}`,
-          !!checked[i.key])).join("") : `<span class="muted">Plan some recipes and the list appears here.</span>`}
+      ${aisleHtml || `<span class="muted">Plan some recipes and the list appears here.</span>`}
     </div>
+
+    <div class="card bread">
+      <div class="row">
+        <label for="breadQty">🍞 Bread</label>
+        <input type="number" id="breadQty" min="1" step="1" value="1">
+        <button class="btn fixed" id="addBread">Add bread</button>
+      </div>
+    </div>
+
     <h2>Extras</h2>
     <div class="card">
       ${extras.map(x => line("extra:" + x.id, esc(x.name), !!checked["extra:" + x.id], x.id)).join("")}
@@ -262,6 +334,14 @@ async function renderGroceries() {
     await check(db.from("extra_items").delete().eq("id", Number(b.dataset.del)));
     renderGroceries();
   }));
+  $("addBread").addEventListener("click", async () => {
+    const qty = Math.max(1, parseInt($("breadQty").value, 10) || 1);
+    const name = `Bread × ${qty}`;
+    const existing = extras.find(x => /^bread\b/i.test(x.name));   // pressing again updates instead of duplicating
+    if (existing) await check(db.from("extra_items").update({ name }).eq("id", existing.id));
+    else await check(db.from("extra_items").insert({ week_start: ws, name }));
+    renderGroceries();
+  });
   $("extraForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = $("extraName").value.trim();

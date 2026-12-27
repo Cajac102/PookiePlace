@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Our Dinner Planner</title>
+<style>
+  :root { --bg:#faf8f5; --card:#fff; --ink:#2b2b2b; --muted:#777; --accent:#2f7d5b; --line:#e6e1d8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.3rem; margin: 8px 0 12px; }
+  h2 { font-size: 1.05rem; margin: 20px 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+  nav { display:flex; gap:6px; margin-bottom:12px; }
+  nav button { flex:1; padding:10px; border:1px solid var(--line); background:var(--card); border-radius:10px; font-size:1rem; cursor:pointer; }
+  nav button.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  input, select, textarea, button { font: inherit; }
+  input[type=text], input[type=email], input[type=password], select, textarea { width:100%; padding:9px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  textarea { min-height: 110px; }
+  .btn { padding:9px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  .btn.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); }
+  .btn.small { padding:4px 9px; font-size:.85rem; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .row > * { flex: 1; }
+  .row > .fixed { flex: 0 0 auto; }
+  .day { margin-bottom: 10px; }
+  .day label { display:block; font-weight:600; margin-bottom:4px; }
+  .day .row { margin-top:4px; }
+  .weekbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .weekbar span { font-weight:600; }
+  .muted { color: var(--muted); font-size:.9rem; }
+  .item { display:flex; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+  .item:last-child { border-bottom:0; }
+  .item input { width:20px; height:20px; flex:0 0 auto; }
+  .item.done span { text-decoration: line-through; color: var(--muted); }
+  .item span { flex:1; }
+  .err { color:#b3261e; margin-top:8px; }
+  .hidden { display:none; }
+  ul.ing { margin:6px 0 0; padding-left:18px; color:var(--muted); font-size:.9rem; }
+</style>
+</head>
+<body>
+<main>
+
+  <!-- ====== CONFIG: paste your Supabase values (Project Settings -> API) ====== -->
+  <script>
+    const SUPABASE_URL = "https://YOUR-PROJECT.supabase.co";
+    const SUPABASE_ANON_KEY = "YOUR-ANON-PUBLIC-KEY";   // the anon/public key is safe here. NEVER paste the service_role key.
+  </script>
+
+  <h1>🍽️ Our Dinner Planner</h1>
+
+  <!-- Login -->
+  <section id="login" class="card hidden">
+    <h2 style="margin-top:0">Sign in</h2>
+    <form id="loginForm">
+      <p><input type="email" id="email" placeholder="Email" autocomplete="username" required></p>
+      <p><input type="password" id="password" placeholder="Password" autocomplete="current-password" required></p>
+      <button class="btn" type="submit">Sign in</button>
+      <div id="loginErr" class="err"></div>
+    </form>
+  </section>
+
+  <!-- App -->
+  <section id="app" class="hidden">
+    <nav>
+      <button data-tab="plan" class="active">Plan</button>
+      <button data-tab="groceries">Groceries</button>
+      <button data-tab="recipes">Recipes</button>
+    </nav>
+
+    <div id="weekbar" class="weekbar">
+      <button class="btn ghost small" id="prevWeek">◀</button>
+      <span id="weekLabel"></span>
+      <button class="btn ghost small" id="nextWeek">▶</button>
+    </div>
+
+    <div id="tab-plan"></div>
+    <div id="tab-groceries" class="hidden"></div>
+    <div id="tab-recipes" class="hidden"></div>
+
+    <p class="muted" style="text-align:center"><button class="btn ghost small" id="logout">Sign out</button></p>
+  </section>
+  <div id="globalErr" class="err"></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = (id) => document.getElementById(id);
+const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const UNITS = new Set(["g","kg","ml","l","dl","cl","tbsp","tsp","el","tl","cup","cups","pcs","stuk","stuks","can","cans","pack","packs"]);
+
+let weekStart = mondayOf(new Date());
+let recipes = [];      // [{id,name,ingredients:[...]}]
+let tab = "plan";
+
+/* ---------- helpers ---------- */
+function iso(d) { // local date -> YYYY-MM-DD
+  const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,"0"), da = String(d.getDate()).padStart(2,"0");
+  return `${y}-${m}-${da}`;
+}
+function mondayOf(d) {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diff = (x.getDay() + 6) % 7;
+  x.setDate(x.getDate() - diff);
+  return x;
+}
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function showErr(e) { $("globalErr").textContent = e ? (e.message || String(e)) : ""; }
+async function check(promise) { const r = await promise; if (r.error) { showErr(r.error); throw r.error; } showErr(""); return r.data; }
+function fmtQty(n) { return Number.isInteger(n) ? String(n) : String(Math.round(n*100)/100); }
+
+function parseIngredient(line) {
+  line = line.trim();
+  if (!line) return null;
+  const m = line.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+  if (!m) return { name: line, quantity: null, unit: "" };
+  const qty = parseFloat(m[1].replace(",", "."));
+  const rest = m[2].trim();
+  const parts = rest.split(/\s+/);
+  if (parts.length > 1 && UNITS.has(parts[0].toLowerCase())) {
+    return { name: parts.slice(1).join(" "), quantity: qty, unit: parts[0].toLowerCase() };
+  }
+  // e.g. "500g pasta" is handled above only with a space; try glued unit
+  const glued = rest.match(/^([a-zA-Z]+)\s+(.+)$/);
+  if (glued && UNITS.has(glued[1].toLowerCase())) return { name: glued[2], quantity: qty, unit: glued[1].toLowerCase() };
+  return { name: rest || line, quantity: qty, unit: "" };
+}
+
+/* ---------- auth ---------- */
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("loginErr").textContent = "";
+  const { error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+  if (error) $("loginErr").textContent = error.message; else init();
+});
+$("logout").addEventListener("click", async () => { await db.auth.signOut(); init(); });
+
+async function init() {
+  const { data: { session } } = await db.auth.getSession();
+  $("login").classList.toggle("hidden", !!session);
+  $("app").classList.toggle("hidden", !session);
+  if (session) { await loadRecipes(); render(); }
+}
+
+/* ---------- navigation ---------- */
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
+  render();
+}));
+$("prevWeek").addEventListener("click", () => { weekStart = addDays(weekStart, -7); render(); });
+$("nextWeek").addEventListener("click", () => { weekStart = addDays(weekStart, 7); render(); });
+
+function render() {
+  $("weekbar").classList.toggle("hidden", tab === "recipes");
+  const end = addDays(weekStart, 6);
+  $("weekLabel").textContent = `${weekStart.toLocaleDateString("en-GB",{day:"numeric",month:"short"})} – ${end.toLocaleDateString("en-GB",{day:"numeric",month:"short"})}`;
+  for (const t of ["plan","groceries","recipes"]) $("tab-"+t).classList.toggle("hidden", t !== tab);
+  if (tab === "plan") renderPlan();
+  if (tab === "groceries") renderGroceries();
+  if (tab === "recipes") renderRecipes();
+}
+
+/* ---------- data ---------- */
+async function loadRecipes() {
+  const data = await check(db.from("recipes").select("id,name,ingredients(id,name,quantity,unit)").order("name"));
+  recipes = data;
+}
+
+/* ---------- PLAN ---------- */
+async function renderPlan() {
+  const el = $("tab-plan");
+  const ws = iso(weekStart);
+  const rows = await check(db.from("meal_plan").select("*").eq("week_start", ws));
+  const byDay = Object.fromEntries(rows.map(r => [r.day, r]));
+  if (recipes.length === 0) {
+    el.innerHTML = `<div class="card muted">No recipes yet. Add some in the <b>Recipes</b> tab first (you can still type custom meals below).</div>`;
+  } else el.innerHTML = "";
+  DAYS.forEach((name, i) => {
+    const r = byDay[i] || {};
+    const d = addDays(weekStart, i);
+    const div = document.createElement("div");
+    div.className = "card day";
+    div.innerHTML = `
+      <label>${name} <span class="muted">${d.getDate()}/${d.getMonth()+1}</span></label>
+      <select data-day="${i}">
+        <option value="">— nothing / eating out —</option>
+        ${recipes.map(x => `<option value="${x.id}" ${r.recipe_id===x.id?"selected":""}>${esc(x.name)}</option>`).join("")}
+      </select>
+      <div class="row"><input type="text" data-custom="${i}" placeholder="…or a custom meal (no groceries)" value="${esc(r.custom_meal||"")}"></div>`;
+    el.appendChild(div);
+  });
+  const save = async (i) => {
+    const sel = el.querySelector(`select[data-day="${i}"]`);
+    const txt = el.querySelector(`input[data-custom="${i}"]`);
+    await check(db.from("meal_plan").upsert({
+      week_start: ws, day: i,
+      recipe_id: sel.value ? Number(sel.value) : null,
+      custom_meal: txt.value.trim() || null
+    }, { onConflict: "week_start,day" }));
+  };
+  el.querySelectorAll("select").forEach(s => s.addEventListener("change", () => save(Number(s.dataset.day))));
+  el.querySelectorAll("input[data-custom]").forEach(s => s.addEventListener("change", () => save(Number(s.dataset.custom))));
+}
+
+/* ---------- GROCERIES ---------- */
+async function renderGroceries() {
+  const el = $("tab-groceries");
+  const ws = iso(weekStart);
+  const [plan, state, extras] = await Promise.all([
+    check(db.from("meal_plan").select("recipe_id").eq("week_start", ws)),
+    check(db.from("grocery_state").select("item_key,checked").eq("week_start", ws)),
+    check(db.from("extra_items").select("id,name").eq("week_start", ws).order("id")),
+  ]);
+  const checked = Object.fromEntries(state.map(s => [s.item_key, s.checked]));
+
+  // Aggregate ingredients across all planned recipes (a recipe planned twice counts twice).
+  const agg = new Map();
+  for (const p of plan) {
+    const rec = recipes.find(r => r.id === p.recipe_id);
+    if (!rec) continue;
+    for (const ing of rec.ingredients) {
+      const key = ing.name.trim().toLowerCase() + "|" + (ing.unit || "");
+      const cur = agg.get(key) || { key, name: ing.name.trim(), unit: ing.unit || "", qty: 0, hasQty: false };
+      if (ing.quantity !== null && ing.quantity !== undefined) { cur.qty += Number(ing.quantity); cur.hasQty = true; }
+      agg.set(key, cur);
+    }
+  }
+  const items = [...agg.values()].sort((a, b) => a.name.localeCompare(b.name));
+
+  const line = (key, label, done, extraId) => `
+    <div class="item ${done ? "done" : ""}">
+      <input type="checkbox" data-key="${esc(key)}" ${done ? "checked" : ""}>
+      <span>${label}</span>
+      ${extraId ? `<button class="btn ghost small" data-del="${extraId}">✕</button>` : ""}
+    </div>`;
+
+  el.innerHTML = `
+    <div class="card">
+      ${items.length ? items.map(i => line(i.key,
+          `${i.hasQty ? fmtQty(i.qty) + (i.unit ? " " + esc(i.unit) : "") + " " : ""}${esc(i.name)}`,
+          !!checked[i.key])).join("") : `<span class="muted">Plan some recipes and the list appears here.</span>`}
+    </div>
+    <h2>Extras</h2>
+    <div class="card">
+      ${extras.map(x => line("extra:" + x.id, esc(x.name), !!checked["extra:" + x.id], x.id)).join("")}
+      <form id="extraForm" class="row" style="margin-top:8px">
+        <input type="text" id="extraName" placeholder="Add item (e.g. toilet paper)">
+        <button class="btn fixed" type="submit">Add</button>
+      </form>
+    </div>`;
+
+  el.querySelectorAll("input[type=checkbox]").forEach(cb => cb.addEventListener("change", async () => {
+    cb.closest(".item").classList.toggle("done", cb.checked);
+    await check(db.from("grocery_state").upsert({ week_start: ws, item_key: cb.dataset.key, checked: cb.checked }, { onConflict: "week_start,item_key" }));
+  }));
+  el.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
+    await check(db.from("extra_items").delete().eq("id", Number(b.dataset.del)));
+    renderGroceries();
+  }));
+  $("extraForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("extraName").value.trim();
+    if (!name) return;
+    await check(db.from("extra_items").insert({ week_start: ws, name }));
+    renderGroceries();
+  });
+}
+
+/* ---------- RECIPES ---------- */
+function renderRecipes() {
+  const el = $("tab-recipes");
+  el.innerHTML = `
+    <div class="card">
+      <h2 style="margin-top:0">New recipe</h2>
+      <form id="recForm">
+        <p><input type="text" id="recName" placeholder="Name (e.g. Spaghetti bolognese)" required></p>
+        <p><textarea id="recIng" placeholder="One ingredient per line:&#10;400 g minced beef&#10;1 onion&#10;2 tbsp olive oil"></textarea></p>
+        <button class="btn" type="submit">Save recipe</button>
+      </form>
+    </div>
+    ${recipes.map(r => `
+      <div class="card">
+        <div class="row"><b>${esc(r.name)}</b><button class="btn ghost small fixed" data-rdel="${r.id}">Delete</button></div>
+        <ul class="ing">${r.ingredients.map(i => `<li>${i.quantity!==null?fmtQty(Number(i.quantity))+" ":""}${esc(i.unit)} ${esc(i.name)}</li>`).join("")}</ul>
+      </div>`).join("")}`;
+
+  $("recForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const rec = await check(db.from("recipes").insert({ name: $("recName").value.trim() }).select().single());
+    const ings = $("recIng").value.split("\n").map(parseIngredient).filter(Boolean).map(i => ({ ...i, recipe_id: rec.id }));
+    if (ings.length) await check(db.from("ingredients").insert(ings));
+    await loadRecipes(); renderRecipes();
+  });
+  el.querySelectorAll("[data-rdel]").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm("Delete this recipe?")) return;
+    await check(db.from("recipes").delete().eq("id", Number(b.dataset.rdel)));
+    await loadRecipes(); renderRecipes();
+  }));
+}
+
+init();
+</script>
+</body>
+</html>

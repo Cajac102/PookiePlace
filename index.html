@@ -41,6 +41,20 @@
   .item span { flex:1; }
   .err { color:#b3261e; margin-top:8px; }
   .hidden { display:none; }
+  .pills { display:flex; gap:4px; margin-bottom:10px; }
+  .pill { flex:1; padding:8px 0; border:1px solid var(--line); background:var(--card); border-radius:8px; cursor:pointer; font-size:.9rem; }
+  .pill.today { font-weight:700; border-color:var(--accent); }
+  .pill.active { background:var(--accent); color:#fff; }
+  .stepper { display:flex; align-items:center; gap:10px; }
+  .stepper button { width:34px; height:34px; border:1px solid var(--line); background:#fff; border-radius:8px; font-size:1.1rem; cursor:pointer; }
+  .stepper b { min-width: 22px; text-align:center; }
+  .people { margin-top: 8px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .chip { padding:6px 12px; border:1px solid var(--line); background:#fff; border-radius:999px; cursor:pointer; }
+  .chip:disabled { background: var(--bg); color: var(--muted); cursor: default; }
+  ol.steps { padding-left: 20px; } ol.steps li { margin-bottom: 8px; line-height: 1.4; }
+  ul.ing.big { color: var(--ink); font-size: 1rem; line-height: 1.6; }
+  .note { font-size:.85rem; color:var(--muted); font-style: italic; }
   ul.ing { margin:6px 0 0; padding-left:18px; color:var(--muted); font-size:.9rem; }
 </style>
 </head>
@@ -66,7 +80,8 @@
   <!-- App -->
   <section id="app" class="hidden">
     <nav>
-      <button data-tab="plan" class="active">Plan</button>
+      <button data-tab="today" class="active">Today</button>
+      <button data-tab="plan">Plan</button>
       <button data-tab="groceries">Groceries</button>
       <button data-tab="recipes">Recipes</button>
     </nav>
@@ -77,7 +92,8 @@
       <button class="btn ghost small" id="nextWeek">▶</button>
     </div>
 
-    <div id="tab-plan"></div>
+    <div id="tab-today"></div>
+    <div id="tab-plan" class="hidden"></div>
     <div id="tab-groceries" class="hidden"></div>
     <div id="tab-recipes" class="hidden"></div>
 
@@ -95,7 +111,10 @@ const UNITS = new Set(["g","kg","ml","l","dl","cl","tbsp","tsp","el","tl","cup",
 
 let weekStart = mondayOf(new Date());
 let recipes = [];      // [{id,name,ingredients:[...]}]
-let tab = "plan";
+let tab = "today";
+let selectedDay = (new Date().getDay() + 6) % 7;   // 0 = Monday; today by default
+const DEFAULT_PEOPLE = 2;                            // portions are scaled to this many people unless you change the day's counter
+const SUGGESTIONS = ["Toilet paper", "Trash bags", "Kip curry", "Ben & Jerry's", "Chocolate"];
 
 /* ---------- helpers ---------- */
 function iso(d) { // local date -> YYYY-MM-DD
@@ -118,7 +137,7 @@ function fmtQty(n) { return num(n); }
 // 2.75 -> "2¾", 0.33 -> "⅓"
 function fmtFrac(n) {
   const w = Math.floor(n + 1e-9), f = n - w;
-  for (const [v, s] of [[0,""],[0.25,"¼"],[1/3,"⅓"],[0.5,"½"],[2/3,"⅔"],[0.75,"¾"],[1,""]]) {
+  for (const [v, s] of [[0,""],[0.125,"⅛"],[0.25,"¼"],[1/3,"⅓"],[0.375,"⅜"],[0.5,"½"],[0.625,"⅝"],[2/3,"⅔"],[0.75,"¾"],[0.875,"⅞"],[1,""]]) {
     if (Math.abs(f - v) < 0.04) { const W = v === 1 ? w + 1 : w; return (W > 0 ? String(W) : "") + s || "0"; }
   }
   return num(n);
@@ -212,7 +231,8 @@ function render() {
   $("weekbar").classList.toggle("hidden", tab === "recipes");
   const end = addDays(weekStart, 6);
   $("weekLabel").textContent = `${weekStart.toLocaleDateString("en-GB",{day:"numeric",month:"short"})} – ${end.toLocaleDateString("en-GB",{day:"numeric",month:"short"})}`;
-  for (const t of ["plan","groceries","recipes"]) $("tab-"+t).classList.toggle("hidden", t !== tab);
+  for (const t of ["today","plan","groceries","recipes"]) $("tab-"+t).classList.toggle("hidden", t !== tab);
+  if (tab === "today") renderToday();
   if (tab === "plan") renderPlan();
   if (tab === "groceries") renderGroceries();
   if (tab === "recipes") renderRecipes();
@@ -220,8 +240,77 @@ function render() {
 
 /* ---------- data ---------- */
 async function loadRecipes() {
-  const data = await check(db.from("recipes").select("id,name,ingredients(id,name,quantity,unit)").order("name"));
+  const data = await check(db.from("recipes")
+    .select("id,name,servings,minutes_text,steps,notes,ingredients(id,name,quantity,unit)")
+    .order("name")
+    .order("id", { referencedTable: "ingredients" }));
   recipes = data;
+}
+
+/* ---------- shared helpers for people / scaling ---------- */
+function scaleFor(rec, people) { return people / (Number(rec.servings) || 1); }
+function ingredientLine(ing, mult) {
+  const { fam, factor, raw } = unitFamily(ing.unit);
+  const q = (ing.quantity !== null && ing.quantity !== undefined) ? fmtAmount(fam, Number(ing.quantity) * factor * mult, raw) + " " : "";
+  return `${q}${esc(ing.name)}`;
+}
+
+/* ---------- TODAY (a day's recipe) ---------- */
+async function renderToday() {
+  const el = $("tab-today");
+  const ws = iso(weekStart);
+  const rows = await check(db.from("meal_plan").select("*").eq("week_start", ws));
+  const row = rows.find(r => r.day === selectedDay) || {};
+  const rec = recipes.find(r => r.id === row.recipe_id);
+  const todayIdx = iso(mondayOf(new Date())) === ws ? (new Date().getDay() + 6) % 7 : -1;
+  const date = addDays(weekStart, selectedDay);
+  const people = row.people ?? DEFAULT_PEOPLE;
+
+  let body;
+  if (rec) {
+    const mult = scaleFor(rec, people);
+    const steps = (rec.steps || "").split("\n").map(x => x.trim()).filter(Boolean);
+    body = `
+      <div class="card">
+        <h2 style="margin:0 0 4px">${esc(rec.name)}</h2>
+        <div class="muted">${rec.minutes_text ? "⏱ " + esc(rec.minutes_text) + " · " : ""}written for ${fmtFrac(Number(rec.servings))} ${Number(rec.servings) === 1 ? "serving" : "servings"}</div>
+        <div class="row people">
+          <span>👥 People</span>
+          <div class="stepper fixed"><button data-pm="-1">−</button><b id="pcount">${people}</b><button data-pm="1">+</button></div>
+        </div>
+        ${Math.abs(mult - 1) > 0.001 ? `<div class="muted" style="margin-top:4px">Amounts scaled ×${fmtFrac(Math.round(mult * 100) / 100)}</div>` : ""}
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0">Ingredients</h2>
+        <ul class="ing big">${rec.ingredients.map(i => `<li>${ingredientLine(i, mult)}</li>`).join("")}</ul>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0">Preparation</h2>
+        ${steps.length ? `<ol class="steps">${steps.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : `<span class="muted">No steps saved for this recipe.</span>`}
+        ${rec.notes ? `<p class="note">${esc(rec.notes)}</p>` : ""}
+      </div>`;
+  } else if (row.custom_meal) {
+    body = `<div class="card"><h2 style="margin:0">${esc(row.custom_meal)}</h2><p class="muted">A custom meal, so no recipe saved.</p></div>`;
+  } else {
+    body = `<div class="card muted">Nothing planned for this day yet. Pick a recipe in the <b>Plan</b> tab.</div>`;
+  }
+
+  el.innerHTML = `
+    <div class="pills">
+      ${DAYS.map((n, i) => `<button class="pill ${i === selectedDay ? "active" : ""} ${i === todayIdx ? "today" : ""}" data-d="${i}">${n.slice(0, 3)}</button>`).join("")}
+    </div>
+    <div class="muted" style="margin-bottom:8px">${DAYS[selectedDay]} ${date.getDate()}/${date.getMonth() + 1}${selectedDay === todayIdx ? " · today" : ""}</div>
+    ${body}`;
+
+  el.querySelectorAll(".pill").forEach(b => b.addEventListener("click", () => { selectedDay = Number(b.dataset.d); renderToday(); }));
+  el.querySelectorAll("[data-pm]").forEach(b => b.addEventListener("click", async () => {
+    const n = Math.max(1, Math.min(20, people + Number(b.dataset.pm)));
+    if (n === people) return;
+    await check(db.from("meal_plan").upsert({
+      week_start: ws, day: selectedDay, recipe_id: row.recipe_id ?? null, custom_meal: row.custom_meal ?? null, people: n
+    }, { onConflict: "week_start,day" }));
+    renderToday();
+  }));
 }
 
 /* ---------- PLAN ---------- */
@@ -230,11 +319,13 @@ async function renderPlan() {
   const ws = iso(weekStart);
   const rows = await check(db.from("meal_plan").select("*").eq("week_start", ws));
   const byDay = Object.fromEntries(rows.map(r => [r.day, r]));
+  const people = {};
   if (recipes.length === 0) {
     el.innerHTML = `<div class="card muted">No recipes yet. Add some in the <b>Recipes</b> tab first (you can still type custom meals below).</div>`;
   } else el.innerHTML = "";
   DAYS.forEach((name, i) => {
     const r = byDay[i] || {};
+    people[i] = r.people ?? DEFAULT_PEOPLE;
     const d = addDays(weekStart, i);
     const div = document.createElement("div");
     div.className = "card day";
@@ -244,7 +335,11 @@ async function renderPlan() {
         <option value="">— nothing / eating out —</option>
         ${recipes.map(x => `<option value="${x.id}" ${r.recipe_id===x.id?"selected":""}>${esc(x.name)}</option>`).join("")}
       </select>
-      <div class="row"><input type="text" data-custom="${i}" placeholder="…or a custom meal (no groceries)" value="${esc(r.custom_meal||"")}"></div>`;
+      <div class="row"><input type="text" data-custom="${i}" placeholder="…or a custom meal (no groceries)" value="${esc(r.custom_meal||"")}"></div>
+      <div class="row people">
+        <span>👥 People</span>
+        <div class="stepper fixed"><button data-pm="-1" data-day="${i}">−</button><b data-count="${i}">${people[i]}</b><button data-pm="1" data-day="${i}">+</button></div>
+      </div>`;
     el.appendChild(div);
   });
   const save = async (i) => {
@@ -253,11 +348,18 @@ async function renderPlan() {
     await check(db.from("meal_plan").upsert({
       week_start: ws, day: i,
       recipe_id: sel.value ? Number(sel.value) : null,
-      custom_meal: txt.value.trim() || null
+      custom_meal: txt.value.trim() || null,
+      people: people[i]
     }, { onConflict: "week_start,day" }));
   };
   el.querySelectorAll("select").forEach(s => s.addEventListener("change", () => save(Number(s.dataset.day))));
   el.querySelectorAll("input[data-custom]").forEach(s => s.addEventListener("change", () => save(Number(s.dataset.custom))));
+  el.querySelectorAll("[data-pm]").forEach(b => b.addEventListener("click", async () => {
+    const i = Number(b.dataset.day);
+    people[i] = Math.max(1, Math.min(20, people[i] + Number(b.dataset.pm)));
+    el.querySelector(`[data-count="${i}"]`).textContent = people[i];
+    await save(i);
+  }));
 }
 
 /* ---------- GROCERIES ---------- */
@@ -265,7 +367,7 @@ async function renderGroceries() {
   const el = $("tab-groceries");
   const ws = iso(weekStart);
   const [plan, state, extras] = await Promise.all([
-    check(db.from("meal_plan").select("recipe_id").eq("week_start", ws)),
+    check(db.from("meal_plan").select("recipe_id,people").eq("week_start", ws)),
     check(db.from("grocery_state").select("item_key,checked").eq("week_start", ws)),
     check(db.from("extra_items").select("id,name").eq("week_start", ws).order("id")),
   ]);
@@ -276,12 +378,13 @@ async function renderGroceries() {
   for (const p of plan) {
     const rec = recipes.find(r => r.id === p.recipe_id);
     if (!rec) continue;
+    const mult = scaleFor(rec, p.people ?? DEFAULT_PEOPLE);   // people counter: 4-serving dish for 2 people = half
     for (const ing of rec.ingredients) {
       const name = ing.name.trim(), lname = name.toLowerCase();
       const { fam, factor, raw } = unitFamily(ing.unit);
       const key = lname + "|" + fam;
       const cur = agg.get(key) || { key, name, lname, fam, raw, total: 0, hasQty: false };
-      if (ing.quantity !== null && ing.quantity !== undefined) { cur.total += Number(ing.quantity) * factor; cur.hasQty = true; }
+      if (ing.quantity !== null && ing.quantity !== undefined) { cur.total += Number(ing.quantity) * factor * mult; cur.hasQty = true; }
       agg.set(key, cur);
     }
   }
@@ -317,6 +420,16 @@ async function renderGroceries() {
       </div>
     </div>
 
+    <div class="card">
+      <div class="muted">Suggestions</div>
+      <div class="chips">
+        ${SUGGESTIONS.map(n => {
+          const added = extras.some(x => x.name.trim().toLowerCase() === n.toLowerCase());
+          return `<button class="chip" data-sugg="${esc(n)}" ${added ? "disabled" : ""}>${added ? "✓ " : "+ "}${esc(n)}</button>`;
+        }).join("")}
+      </div>
+    </div>
+
     <h2>Extras</h2>
     <div class="card">
       ${extras.map(x => line("extra:" + x.id, esc(x.name), !!checked["extra:" + x.id], x.id)).join("")}
@@ -342,6 +455,10 @@ async function renderGroceries() {
     else await check(db.from("extra_items").insert({ week_start: ws, name }));
     renderGroceries();
   });
+  el.querySelectorAll("[data-sugg]").forEach(b => b.addEventListener("click", async () => {
+    await check(db.from("extra_items").insert({ week_start: ws, name: b.dataset.sugg }));
+    renderGroceries();
+  }));
   $("extraForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = $("extraName").value.trim();
@@ -359,19 +476,31 @@ function renderRecipes() {
       <h2 style="margin-top:0">New recipe</h2>
       <form id="recForm">
         <p><input type="text" id="recName" placeholder="Name (e.g. Spaghetti bolognese)" required></p>
+        <div class="row" style="margin-bottom:12px">
+          <input type="number" id="recServ" min="1" step="1" value="2" title="Servings the quantities are written for">
+          <input type="text" id="recTime" placeholder="Time (e.g. 30 min)">
+        </div>
+        <p class="muted" style="margin:0 0 4px">Servings the quantities are written for, and cooking time.</p>
         <p><textarea id="recIng" placeholder="One ingredient per line:&#10;400 g minced beef&#10;1 onion&#10;2 tbsp olive oil"></textarea></p>
+        <p><textarea id="recSteps" placeholder="Preparation, one step per line"></textarea></p>
         <button class="btn" type="submit">Save recipe</button>
       </form>
     </div>
     ${recipes.map(r => `
       <div class="card">
         <div class="row"><b>${esc(r.name)}</b><button class="btn ghost small fixed" data-rdel="${r.id}">Delete</button></div>
-        <ul class="ing">${r.ingredients.map(i => `<li>${i.quantity!==null?fmtQty(Number(i.quantity))+" ":""}${esc(i.unit)} ${esc(i.name)}</li>`).join("")}</ul>
+        <div class="muted">${fmtFrac(Number(r.servings))} servings${r.minutes_text ? " · " + esc(r.minutes_text) : ""}</div>
+        <ul class="ing">${r.ingredients.map(i => `<li>${ingredientLine(i, 1)}</li>`).join("")}</ul>
       </div>`).join("")}`;
 
   $("recForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const rec = await check(db.from("recipes").insert({ name: $("recName").value.trim() }).select().single());
+    const rec = await check(db.from("recipes").insert({
+      name: $("recName").value.trim(),
+      servings: Math.max(1, Number($("recServ").value) || 2),
+      minutes_text: $("recTime").value.trim() || null,
+      steps: $("recSteps").value.trim() || null
+    }).select().single());
     const ings = $("recIng").value.split("\n").map(parseIngredient).filter(Boolean).map(i => ({ ...i, recipe_id: rec.id }));
     if (ings.length) await check(db.from("ingredients").insert(ings));
     await loadRecipes(); renderRecipes();

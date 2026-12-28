@@ -107,7 +107,7 @@
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (id) => document.getElementById(id);
 const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-const UNITS = new Set(["g","kg","ml","l","dl","cl","tbsp","tsp","el","tl","cup","cups","pcs","stuk","stuks","can","cans","pack","packs"]);
+const UNITS = new Set(["g","kg","ml","l","dl","cl","tbsp","tsp","el","tl","cup","cups","pcs","stuk","stuks","can","cans","pack","packs","bunch","bunches"]);
 
 let weekStart = mondayOf(new Date());
 let recipes = [];      // [{id,name,ingredients:[...]}]
@@ -219,11 +219,12 @@ async function init() {
 }
 
 /* ---------- navigation ---------- */
-document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
-  tab = b.dataset.tab;
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
+function goTab(t) {
+  tab = t;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x.dataset.tab === t));
   render();
-}));
+}
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => goTab(b.dataset.tab)));
 $("prevWeek").addEventListener("click", () => { weekStart = addDays(weekStart, -7); render(); });
 $("nextWeek").addEventListener("click", () => { weekStart = addDays(weekStart, 7); render(); });
 
@@ -273,7 +274,7 @@ async function renderToday() {
     body = `
       <div class="card">
         <h2 style="margin:0 0 4px">${esc(rec.name)}</h2>
-        <div class="muted">${rec.minutes_text ? "⏱ " + esc(rec.minutes_text) + " · " : ""}written for ${fmtFrac(Number(rec.servings))} ${Number(rec.servings) === 1 ? "serving" : "servings"}</div>
+        <div class="muted"><button class="btn ghost small" id="editRec" style="float:right">Edit recipe</button>${rec.minutes_text ? "⏱ " + esc(rec.minutes_text) + " · " : ""}written for ${fmtFrac(Number(rec.servings))} ${Number(rec.servings) === 1 ? "serving" : "servings"}</div>
         <div class="row people">
           <span>👥 People</span>
           <div class="stepper fixed"><button data-pm="-1">−</button><b id="pcount">${people}</b><button data-pm="1">+</button></div>
@@ -303,6 +304,7 @@ async function renderToday() {
     ${body}`;
 
   el.querySelectorAll(".pill").forEach(b => b.addEventListener("click", () => { selectedDay = Number(b.dataset.d); renderToday(); }));
+  if ($("editRec")) $("editRec").addEventListener("click", () => { editingId = rec.id; goTab("recipes"); window.scrollTo(0, 0); });
   el.querySelectorAll("[data-pm]").forEach(b => b.addEventListener("click", async () => {
     const n = Math.max(1, Math.min(20, people + Number(b.dataset.pm)));
     if (n === people) return;
@@ -407,9 +409,13 @@ async function renderGroceries() {
       ${groups[a].sort((x, y) => x.name.localeCompare(y.name)).map(i =>
         line(i.key, `${i.hasQty ? fmtAmount(i.fam, i.total, i.raw) + " " : ""}${esc(i.name)}`, !!checked[i.key])).join("")}`).join("");
 
+  const extrasHtml = extras.length
+    ? `<h3>🛒 Extras</h3>${extras.map(x => line("extra:" + x.id, esc(x.name), !!checked["extra:" + x.id], x.id)).join("")}`
+    : "";
+
   el.innerHTML = `
     <div class="card">
-      ${aisleHtml || `<span class="muted">Plan some recipes and the list appears here.</span>`}
+      ${aisleHtml || extrasHtml ? aisleHtml + extrasHtml : `<span class="muted">Plan some recipes and the list appears here.</span>`}
     </div>
 
     <div class="card bread">
@@ -430,11 +436,9 @@ async function renderGroceries() {
       </div>
     </div>
 
-    <h2>Extras</h2>
     <div class="card">
-      ${extras.map(x => line("extra:" + x.id, esc(x.name), !!checked["extra:" + x.id], x.id)).join("")}
-      <form id="extraForm" class="row" style="margin-top:8px">
-        <input type="text" id="extraName" placeholder="Add item (e.g. toilet paper)">
+      <form id="extraForm" class="row">
+        <input type="text" id="extraName" placeholder="Add another item (e.g. batteries)">
         <button class="btn fixed" type="submit">Add</button>
       </form>
     </div>`;
@@ -468,46 +472,88 @@ async function renderGroceries() {
   });
 }
 
-/* ---------- RECIPES ---------- */
+/* ---------- RECIPES (add, edit, delete) ---------- */
+let editingId = null;
+function ingredientsToText(ings) {
+  return ings.map(i => {
+    const q = (i.quantity !== null && i.quantity !== undefined) ? num(Number(i.quantity)) + " " : "";
+    return `${q}${i.unit ? i.unit + " " : ""}${i.name}`;
+  }).join("\n");
+}
 function renderRecipes() {
   const el = $("tab-recipes");
+  const editing = recipes.find(r => r.id === editingId) || null;
+  if (!editing) editingId = null;
   el.innerHTML = `
     <div class="card">
-      <h2 style="margin-top:0">New recipe</h2>
+      <h2 style="margin-top:0">${editing ? "Edit recipe" : "New recipe"}</h2>
       <form id="recForm">
         <p><input type="text" id="recName" placeholder="Name (e.g. Spaghetti bolognese)" required></p>
-        <div class="row" style="margin-bottom:12px">
-          <input type="number" id="recServ" min="1" step="1" value="2" title="Servings the quantities are written for">
+        <div class="row" style="margin-bottom:4px">
+          <input type="number" id="recServ" min="1" step="0.5" title="Servings the quantities are written for">
           <input type="text" id="recTime" placeholder="Time (e.g. 30 min)">
         </div>
-        <p class="muted" style="margin:0 0 4px">Servings the quantities are written for, and cooking time.</p>
+        <p class="muted" style="margin:0 0 8px">Servings the quantities are written for, and cooking time.</p>
         <p><textarea id="recIng" placeholder="One ingredient per line:&#10;400 g minced beef&#10;1 onion&#10;2 tbsp olive oil"></textarea></p>
         <p><textarea id="recSteps" placeholder="Preparation, one step per line"></textarea></p>
-        <button class="btn" type="submit">Save recipe</button>
+        <p><input type="text" id="recNotes" placeholder="Notes (optional)"></p>
+        <div class="row">
+          <button class="btn" type="submit">${editing ? "Save changes" : "Save recipe"}</button>
+          ${editing ? `<button class="btn ghost" type="button" id="recCancel">Cancel</button>` : ""}
+        </div>
+        <div id="recErr" class="err"></div>
       </form>
     </div>
     ${recipes.map(r => `
-      <div class="card">
-        <div class="row"><b>${esc(r.name)}</b><button class="btn ghost small fixed" data-rdel="${r.id}">Delete</button></div>
+      <div class="card" ${r.id === editingId ? 'style="outline:2px solid var(--accent)"' : ""}>
+        <div class="row"><b>${esc(r.name)}</b>
+          <button class="btn ghost small fixed" data-redit="${r.id}">Edit</button>
+          <button class="btn ghost small fixed" data-rdel="${r.id}">Delete</button></div>
         <div class="muted">${fmtFrac(Number(r.servings))} servings${r.minutes_text ? " · " + esc(r.minutes_text) : ""}</div>
         <ul class="ing">${r.ingredients.map(i => `<li>${ingredientLine(i, 1)}</li>`).join("")}</ul>
       </div>`).join("")}`;
 
+  // fill the form values via the DOM (safe for quotes/newlines)
+  $("recName").value = editing ? editing.name : "";
+  $("recServ").value = editing ? Number(editing.servings) : 2;
+  $("recTime").value = editing ? (editing.minutes_text || "") : "";
+  $("recIng").value = editing ? ingredientsToText(editing.ingredients) : "";
+  $("recSteps").value = editing ? (editing.steps || "") : "";
+  $("recNotes").value = editing ? (editing.notes || "") : "";
+  if ($("recCancel")) $("recCancel").addEventListener("click", () => { editingId = null; renderRecipes(); });
+
   $("recForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const rec = await check(db.from("recipes").insert({
+    const fields = {
       name: $("recName").value.trim(),
-      servings: Math.max(1, Number($("recServ").value) || 2),
+      servings: Math.max(0.5, Number($("recServ").value) || 2),
       minutes_text: $("recTime").value.trim() || null,
-      steps: $("recSteps").value.trim() || null
-    }).select().single());
-    const ings = $("recIng").value.split("\n").map(parseIngredient).filter(Boolean).map(i => ({ ...i, recipe_id: rec.id }));
-    if (ings.length) await check(db.from("ingredients").insert(ings));
-    await loadRecipes(); renderRecipes();
+      steps: $("recSteps").value.trim() || null,
+      notes: $("recNotes").value.trim() || null
+    };
+    const lines = $("recIng").value.split("\n").map(parseIngredient).filter(Boolean);
+    try {
+      if (editing) {
+        await check(db.from("recipes").update(fields).eq("id", editing.id));
+        const oldIds = editing.ingredients.map(i => i.id);
+        // add the new ingredient rows first, then remove the old ones, so a failure never leaves the recipe empty
+        if (lines.length) await check(db.from("ingredients").insert(lines.map(i => ({ ...i, recipe_id: editing.id }))));
+        if (oldIds.length) await check(db.from("ingredients").delete().in("id", oldIds));
+        editingId = null;
+      } else {
+        const rec = await check(db.from("recipes").insert(fields).select().single());
+        if (lines.length) await check(db.from("ingredients").insert(lines.map(i => ({ ...i, recipe_id: rec.id }))));
+      }
+      await loadRecipes(); renderRecipes();
+    } catch (err) { $("recErr").textContent = err.message || String(err); }
   });
+  el.querySelectorAll("[data-redit]").forEach(b => b.addEventListener("click", () => {
+    editingId = Number(b.dataset.redit); renderRecipes(); window.scrollTo(0, 0);
+  }));
   el.querySelectorAll("[data-rdel]").forEach(b => b.addEventListener("click", async () => {
     if (!confirm("Delete this recipe?")) return;
     await check(db.from("recipes").delete().eq("id", Number(b.dataset.rdel)));
+    if (editingId === Number(b.dataset.rdel)) editingId = null;
     await loadRecipes(); renderRecipes();
   }));
 }

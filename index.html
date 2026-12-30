@@ -1,26 +1,27 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Our Dinner Planner</title>
+<title>Our Meal Planner</title>
 <style>
-  :root { --bg:#faf8f5; --card:#fff; --ink:#2b2b2b; --muted:#777; --accent:#2f7d5b; --line:#e6e1d8; }
+  :root { --bg:#faf8f5; --card:#fff; --field:#fff; --ink:#2b2b2b; --muted:#777; --accent:#2f7d5b; --line:#e6e1d8; color-scheme: light; }
+  :root[data-theme="dark"] { --bg:#15181a; --card:#1e2326; --field:#262c30; --ink:#e8e6e1; --muted:#9c9e98; --accent:#2f8a66; --line:#343b40; color-scheme: dark; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--ink); }
   main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  .top { display:flex; align-items:center; justify-content:space-between; }
   h1 { font-size: 1.3rem; margin: 8px 0 12px; }
   h2 { font-size: 1.05rem; margin: 20px 0 8px; }
   h3 { font-size: .95rem; margin: 14px 0 2px; padding-top: 8px; border-top: 1px solid var(--line); }
   h3:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
-  .bread label { flex: 0 0 auto; font-weight: 600; }
-  .bread input[type=number] { flex: 0 0 80px; width: 80px; padding: 9px; border: 1px solid var(--line); border-radius: 8px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
   nav { display:flex; gap:6px; margin-bottom:12px; }
-  nav button { flex:1; padding:10px; border:1px solid var(--line); background:var(--card); border-radius:10px; font-size:1rem; cursor:pointer; }
+  nav button { flex:1; padding:10px 4px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:10px; font-size:1rem; cursor:pointer; }
   nav button.active { background:var(--accent); color:#fff; border-color:var(--accent); }
-  input, select, textarea, button { font: inherit; }
-  input[type=text], input[type=email], input[type=password], select, textarea { width:100%; padding:9px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  input, select, textarea, button { font: inherit; color: var(--ink); }
+  input[type=text], input[type=email], input[type=password], input[type=number], select, textarea {
+    width:100%; padding:9px; border:1px solid var(--line); border-radius:8px; background:var(--field); }
   textarea { min-height: 110px; }
   .btn { padding:9px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
   .btn.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); }
@@ -28,9 +29,14 @@
   .row { display:flex; gap:8px; align-items:center; }
   .row > * { flex: 1; }
   .row > .fixed { flex: 0 0 auto; }
-  .day { margin-bottom: 10px; }
-  .day label { display:block; font-weight:600; margin-bottom:4px; }
-  .day .row { margin-top:4px; }
+  .day > label { display:block; font-weight:700; margin-bottom:6px; }
+  .slot { padding: 8px 0; border-top: 1px solid var(--line); }
+  .slot:first-of-type { border-top: 0; padding-top: 0; }
+  .slothead { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+  .entry { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
+  .entry select { flex:1; min-width:0; }
+  .entry input[data-custom] { flex: 1 1 100%; }
+  .pname { flex: 0 0 48px; font-size:.85rem; color: var(--muted); font-weight:600; }
   .weekbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
   .weekbar span { font-weight:600; }
   .muted { color: var(--muted); font-size:.9rem; }
@@ -39,23 +45,39 @@
   .item input { width:20px; height:20px; flex:0 0 auto; }
   .item.done span { text-decoration: line-through; color: var(--muted); }
   .item span { flex:1; }
-  .err { color:#b3261e; margin-top:8px; }
-  .hidden { display:none; }
+  .qty { background:none; border:0; border-bottom:1px dashed var(--muted); color:inherit; font:inherit; padding:0 2px; margin-right:5px; cursor:pointer; }
+  .qty.edited { font-style: italic; border-bottom-style: solid; border-bottom-color: var(--accent); }
+  .qtyedit { width: 110px !important; padding: 3px 6px !important; margin-right: 5px; }
+  .err { color:#d9534f; margin-top:8px; }
+  .hidden { display:none !important; }
+  ul.ing { margin:6px 0 0; padding-left:18px; color:var(--muted); font-size:.9rem; }
   .pills { display:flex; gap:4px; margin-bottom:10px; }
   .pill { flex:1; padding:8px 0; border:1px solid var(--line); background:var(--card); border-radius:8px; cursor:pointer; font-size:.9rem; }
   .pill.today { font-weight:700; border-color:var(--accent); }
-  .pill.active { background:var(--accent); color:#fff; }
+  .pill.active { background:var(--accent); color:#fff; border-color: var(--accent); }
   .stepper { display:flex; align-items:center; gap:10px; }
-  .stepper button { width:34px; height:34px; border:1px solid var(--line); background:#fff; border-radius:8px; font-size:1.1rem; cursor:pointer; }
+  .stepper button { width:34px; height:34px; border:1px solid var(--line); background:var(--field); border-radius:8px; font-size:1.1rem; cursor:pointer; }
   .stepper b { min-width: 22px; text-align:center; }
-  .people { margin-top: 8px; }
+  .people { margin: 2px 0 6px; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
-  .chip { padding:6px 12px; border:1px solid var(--line); background:#fff; border-radius:999px; cursor:pointer; }
+  .chip { padding:6px 12px; border:1px solid var(--line); background:var(--field); border-radius:999px; cursor:pointer; }
   .chip:disabled { background: var(--bg); color: var(--muted); cursor: default; }
-  ol.steps { padding-left: 20px; } ol.steps li { margin-bottom: 8px; line-height: 1.4; }
-  ul.ing.big { color: var(--ink); font-size: 1rem; line-height: 1.6; }
+  ol.steps { padding-left: 20px; margin: 0; } ol.steps li { margin-bottom: 6px; line-height: 1.35; }
   .note { font-size:.85rem; color:var(--muted); font-style: italic; }
-  ul.ing { margin:6px 0 0; padding-left:18px; color:var(--muted); font-size:.9rem; }
+  .mealrow { display:flex; align-items:center; gap:8px; padding: 6px 0; flex-wrap: wrap; }
+  .mealbtn { flex:1; min-width:0; text-align:left; padding:10px 12px; border:1px solid var(--line); background:var(--field); border-radius:10px; cursor:pointer; font-weight:600; }
+  .recrow { cursor:pointer; }
+  .recrow:hover { border-color: var(--accent); }
+  /* expanded recipe view: ingredients and steps side by side so nothing needs scrolling */
+  .overlay { position:fixed; inset:0; z-index:50; background:var(--bg); display:flex; flex-direction:column; padding:12px; overflow:auto; }
+  .ov-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; }
+  .ov-head h2 { margin:0 0 2px; }
+  .ov-actions { display:flex; gap:6px; flex:0 0 auto; }
+  .ov-body { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); gap:14px; font-size:.88rem; line-height:1.3; }
+  .ov-body h3 { border:0; margin:0 0 6px; padding:0; }
+  .ov-body ul { margin:0; padding-left:16px; color: var(--ink); font-size: inherit; }
+  .ov-body li { margin-bottom: 4px; }
+  @media (max-width: 420px) { .ov-body { font-size:.8rem; gap:10px; } }
 </style>
 </head>
 <body>
@@ -64,7 +86,10 @@
   <!-- Your Supabase URL and key live in config.js (same folder) -->
   <script src="./config.js"></script>
 
-  <h1>🍽️ Our Dinner Planner</h1>
+  <div class="top">
+    <h1>🍽️ Our Meal Planner</h1>
+    <button id="themeBtn" class="btn ghost small" title="Dark / light mode">🌙</button>
+  </div>
 
   <!-- Login -->
   <section id="login" class="card hidden">
@@ -102,37 +127,75 @@
   <div id="globalErr" class="err"></div>
 </main>
 
+<!-- Expanded recipe view -->
+<div id="overlay" class="overlay hidden" role="dialog" aria-modal="true">
+  <div class="ov-head">
+    <div><h2 id="ovTitle"></h2><div id="ovMeta" class="muted"></div></div>
+    <div class="ov-actions">
+      <button class="btn ghost small" id="ovEdit">Edit</button>
+      <button class="btn small" id="ovClose">✕ Close</button>
+    </div>
+  </div>
+  <div class="ov-body">
+    <section><h3>Ingredients</h3><ul id="ovIng"></ul></section>
+    <section><h3>Preparation</h3><ol id="ovSteps" class="steps"></ol></section>
+  </div>
+  <p id="ovNotes" class="note"></p>
+</div>
+
 <script src="./supabase.js"></script>
 <script>
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (id) => document.getElementById(id);
-const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+
+/* ---------- settings you may want to change ---------- */
+const DAYS = ["Saturday","Sunday","Monday","Tuesday","Wednesday","Thursday","Friday"];   // weeks run Saturday to Friday
+const PERSONS = [{ id: "caro", name: "Caro" }, { id: "jakob", name: "Jakob" }];
+const MEALS = [{ id: "lunch", name: "Lunch" }, { id: "dinner", name: "Dinner" }];
+const PRESETS = ["Leftovers", "At work", "Eating out"];            // extra choices in every meal's dropdown
+const PRESET_ICON = { "Leftovers": "♻️", "At work": "💼", "Eating out": "🍴" };
+const DEFAULT_PEOPLE = 2;                                           // portions scale to this many people unless changed
+const SUGGESTIONS = ["Toilet paper", "Trash bags", "Kip curry", "Ben & Jerry's", "Chocolate", "Bananas"];
 const UNITS = new Set(["g","kg","ml","l","dl","cl","tbsp","tsp","el","tl","cup","cups","pcs","stuk","stuks","can","cans","pack","packs","bunch","bunches"]);
 
-let weekStart = mondayOf(new Date());
-let recipes = [];      // [{id,name,ingredients:[...]}]
-let tab = "today";
-let selectedDay = (new Date().getDay() + 6) % 7;   // 0 = Monday; today by default
-const DEFAULT_PEOPLE = 2;                            // portions are scaled to this many people unless you change the day's counter
-const SUGGESTIONS = ["Toilet paper", "Trash bags", "Kip curry", "Ben & Jerry's", "Chocolate"];
+/* ---------- theme ---------- */
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $("themeBtn").textContent = t === "dark" ? "☀️" : "🌙";
+  try { localStorage.setItem("theme", t); } catch (e) {}
+}
+(function initTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  applyTheme(saved || (prefersDark ? "dark" : "light"));
+})();
+$("themeBtn").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 
-/* ---------- helpers ---------- */
-function iso(d) { // local date -> YYYY-MM-DD
+/* ---------- dates (weeks start on Saturday) ---------- */
+function iso(d) {
   const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,"0"), da = String(d.getDate()).padStart(2,"0");
   return `${y}-${m}-${da}`;
 }
-function mondayOf(d) {
+function dayIdx(d) { return (d.getDay() + 1) % 7; }                  // Saturday = 0 ... Friday = 6
+function weekStartOf(d) {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const diff = (x.getDay() + 6) % 7;
-  x.setDate(x.getDate() - diff);
+  x.setDate(x.getDate() - dayIdx(x));
   return x;
 }
 function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+
+let weekStart = weekStartOf(new Date());
+let recipes = [];
+let tab = "today";
+let selectedDay = dayIdx(new Date());
+
+/* ---------- small helpers ---------- */
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
 function showErr(e) { $("globalErr").textContent = e ? (e.message || String(e)) : ""; }
 async function check(promise) { const r = await promise; if (r.error) { showErr(r.error); throw r.error; } showErr(""); return r.data; }
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 function num(n) { return String(Math.round(n * 100) / 100); }
-function fmtQty(n) { return num(n); }
 
 // 2.75 -> "2¾", 0.33 -> "⅓"
 function fmtFrac(n) {
@@ -141,6 +204,13 @@ function fmtFrac(n) {
     if (Math.abs(f - v) < 0.04) { const W = v === 1 ? w + 1 : w; return (W > 0 ? String(W) : "") + s || "0"; }
   }
   return num(n);
+}
+
+/* ---------- ingredient names: strip "fluff" (light cheese -> cheese, skimmed milk -> milk ...) ---------- */
+const FLUFF = /\b(light|lite|low[- ]fat|reduced[- ]fat|fat[- ]free|semi[- ]skimmed|skimmed|lean|extra[- ]virgin|whole[- ]?wheat|wholemeal|ripe|large|small|medium|fresh|freshly|organic|plain|curly|acacia)\b/gi;
+function cleanName(n) {
+  const c = String(n).replace(FLUFF, " ").replace(/\s+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
+  return c || String(n).trim();
 }
 
 /* ---------- units: tsp+tbsp, g+kg, ml+l merge into one line ---------- */
@@ -163,16 +233,17 @@ function fmtAmount(fam, total, raw) {
 }
 
 /* ---------- aisles ---------- */
+const SPICE_AISLE = "🧂 Spices & seasoning";
 const AISLE_ORDER = ["🥬 Fruit & vegetables","🥩 Meat & fish","🧀 Dairy, eggs & chilled","🍞 Bakery",
   "🍝 Pasta, rice & canned","🫒 Oils, sauces & condiments","🥜 Baking, nuts & breakfast",
-  "🧂 Spices & seasoning","🧊 Frozen","🧻 Household","🛒 Other"];
+  SPICE_AISLE,"🧊 Frozen","🧻 Household","🛒 Other"];
 // First match wins, so order matters (e.g. "garlic powder" must hit spices before "garlic" hits produce).
 const AISLE_RULES = [
   ["🧊 Frozen",   /^frozen\b/],
   ["🍞 Bakery",   /\b(buns?|bread|baguette|rolls?|wraps?|tortillas?)\b/],
   ["🧻 Household",/\b(toilet|paper|soap|detergent|sponge|foil|tissues?|shampoo|toothpaste|cleaner|laundry|dishwasher)\b/],
   ["🥜 Baking, nuts & breakfast", /(walnut|\bnuts?\b|almond|chia|sesame seeds?|baking|cornstarch|flour|vanilla|sugar|\boats\b|cereal|muesli)/],
-  ["🧂 Spices & seasoning", /(powder|oregano|chilli|chili|paprika|nutmeg|cumin|cinnamon|cayenne|seasoning|\bsalt\b|fleur|rosemary|thyme|nutritional yeast|spice|curry|turmeric)/],
+  [SPICE_AISLE, /(powder|oregano|chilli|chili|paprika|nutmeg|cumin|cinnamon|cayenne|seasoning|\bsalt\b|fleur|rosemary|thyme|nutritional yeast|spice|curry|turmeric)/],
   ["🥬 Fruit & vegetables", /^garlic\b/],   // "garlic, minced" would otherwise match "mince" (meat)
   ["🍝 Pasta, rice & canned", /(canned|\bcan\b|chickpea|tomato paste|sugo|sweetcorn|broth|stock|pasta|macaroni|orzo|bulgur|quinoa|\brice\b|noodle|lentil|\bbeans?\b|couscous|spaghetti|fettuccine)/],
   ["🫒 Oils, sauces & condiments", /(\boil\b|vinegar|aioli|pesto|honey|maple|tahini|mayo|ketchup|mustard|sauce|\bjam\b)/],
@@ -185,21 +256,68 @@ function aisleOf(lname) {
   return "🛒 Other";
 }
 
+/* ---------- ingredient text <-> rows ---------- */
 function parseIngredient(line) {
   line = line.trim();
   if (!line) return null;
   const m = line.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
-  if (!m) return { name: line, quantity: null, unit: "" };
+  if (!m) return { name: cleanName(line), quantity: null, unit: "" };
   const qty = parseFloat(m[1].replace(",", "."));
   const rest = m[2].trim();
   const parts = rest.split(/\s+/);
   if (parts.length > 1 && UNITS.has(parts[0].toLowerCase())) {
-    return { name: parts.slice(1).join(" "), quantity: qty, unit: parts[0].toLowerCase() };
+    return { name: cleanName(parts.slice(1).join(" ")), quantity: qty, unit: parts[0].toLowerCase() };
   }
-  // e.g. "500g pasta" is handled above only with a space; try glued unit
   const glued = rest.match(/^([a-zA-Z]+)\s+(.+)$/);
-  if (glued && UNITS.has(glued[1].toLowerCase())) return { name: glued[2], quantity: qty, unit: glued[1].toLowerCase() };
-  return { name: rest || line, quantity: qty, unit: "" };
+  if (glued && UNITS.has(glued[1].toLowerCase())) return { name: cleanName(glued[2]), quantity: qty, unit: glued[1].toLowerCase() };
+  return { name: cleanName(rest || line), quantity: qty, unit: "" };
+}
+function ingredientsToText(ings) {
+  return ings.map(i => {
+    const q = (i.quantity !== null && i.quantity !== undefined) ? num(Number(i.quantity)) + " " : "";
+    return `${q}${i.unit ? i.unit + " " : ""}${i.name}`;
+  }).join("\n");
+}
+function scaleFor(rec, people) { return people / (Number(rec.servings) || 1); }
+function ingredientLine(ing, mult) {
+  const { fam, factor, raw } = unitFamily(ing.unit);
+  const q = (ing.quantity !== null && ing.quantity !== undefined) ? fmtAmount(fam, Number(ing.quantity) * factor * mult, raw) + " " : "";
+  return `${q}${esc(cleanName(ing.name))}`;
+}
+
+/* ---------- meal plan model ----------
+   One row per (week, day, meal, person). person = "all" is a shared meal; if "caro"/"jakob" rows exist
+   the meal is split per person and the shared row is ignored. */
+function buildSlots(rows) {
+  const m = {};
+  for (const r of rows) (m[`${r.day}|${r.meal}`] ||= {})[r.person] = r;
+  return m;
+}
+function isSplit(slot) { return !!(slot && (slot.caro || slot.jakob)); }
+function defaultEntry(day, meal) {
+  const d = addDays(weekStart, day), weekday = d.getDay() >= 1 && d.getDay() <= 5;
+  return { recipe_id: null, custom_meal: (meal === "lunch" && weekday) ? "At work" : null, people: null };   // lunch on weekdays is "At work" until changed
+}
+function entryOf(day, meal, slot, person) {
+  const row = slot && slot[person];
+  if (row) return row;
+  return person === "all" ? defaultEntry(day, meal) : { recipe_id: null, custom_meal: null, people: 1 };
+}
+function effectiveEntries(rows) {            // every meal that should count, split or shared
+  const slots = buildSlots(rows), out = [];
+  for (let day = 0; day < 7; day++) for (const m of MEALS) {
+    const slot = slots[`${day}|${m.id}`];
+    if (isSplit(slot)) PERSONS.forEach(p => { const e = entryOf(day, m.id, slot, p.id); out.push({ ...e, day, meal: m.id, person: p.id, people: e.people ?? 1 }); });
+    else { const e = entryOf(day, m.id, slot, "all"); out.push({ ...e, day, meal: m.id, person: "all", people: e.people ?? DEFAULT_PEOPLE }); }
+  }
+  return out;
+}
+let planSlots = {};
+async function saveEntry(day, meal, person, f) {
+  const row = { week_start: iso(weekStart), day, meal, person,
+    recipe_id: f.recipe_id ?? null, custom_meal: f.custom_meal ?? null, people: f.people ?? null };
+  await check(db.from("meal_plan").upsert(row, { onConflict: "week_start,day,meal,person" }));
+  (planSlots[`${day}|${meal}`] ||= {})[person] = row;
 }
 
 /* ---------- auth ---------- */
@@ -241,177 +359,213 @@ function render() {
 
 /* ---------- data ---------- */
 async function loadRecipes() {
-  const data = await check(db.from("recipes")
+  recipes = await check(db.from("recipes")
     .select("id,name,servings,minutes_text,steps,notes,ingredients(id,name,quantity,unit)")
     .order("name")
     .order("id", { referencedTable: "ingredients" }));
-  recipes = data;
 }
 
-/* ---------- shared helpers for people / scaling ---------- */
-function scaleFor(rec, people) { return people / (Number(rec.servings) || 1); }
-function ingredientLine(ing, mult) {
-  const { fam, factor, raw } = unitFamily(ing.unit);
-  const q = (ing.quantity !== null && ing.quantity !== undefined) ? fmtAmount(fam, Number(ing.quantity) * factor * mult, raw) + " " : "";
-  return `${q}${esc(ing.name)}`;
+/* ---------- expanded recipe view ---------- */
+let ovId = null;
+function openRecipe(id, people) {
+  const rec = recipes.find(r => r.id === id);
+  if (!rec) return;
+  ovId = id;
+  const mult = people ? scaleFor(rec, people) : 1;
+  $("ovTitle").textContent = rec.name;
+  $("ovMeta").textContent = [rec.minutes_text ? "⏱ " + rec.minutes_text : "",
+    people ? `for ${people} ${people === 1 ? "person" : "people"}` : `written for ${fmtFrac(Number(rec.servings))} servings`].filter(Boolean).join(" · ");
+  $("ovIng").innerHTML = rec.ingredients.map(i => `<li>${ingredientLine(i, mult)}</li>`).join("");
+  const steps = (rec.steps || "").split("\n").map(x => x.trim()).filter(Boolean);
+  $("ovSteps").innerHTML = steps.length ? steps.map(t => `<li>${esc(t)}</li>`).join("") : `<li class="muted">No steps saved for this recipe.</li>`;
+  $("ovNotes").textContent = rec.notes || "";
+  $("overlay").classList.remove("hidden");
+  $("overlay").scrollTop = 0;
+  document.body.style.overflow = "hidden";
 }
+function closeOverlay() { $("overlay").classList.add("hidden"); document.body.style.overflow = ""; }
+$("ovClose").addEventListener("click", closeOverlay);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeOverlay(); });
+$("ovEdit").addEventListener("click", () => { editingId = ovId; closeOverlay(); goTab("recipes"); window.scrollTo(0, 0); });
 
-/* ---------- TODAY (a day's recipe) ---------- */
+/* ---------- TODAY ---------- */
+function todayRow(e, label, meal, person) {
+  const rec = recipes.find(r => r.id === e.recipe_id);
+  const lab = label ? `<span class="pname">${label}</span>` : "";
+  if (rec) {
+    const people = e.people ?? (person === "all" ? DEFAULT_PEOPLE : 1);
+    const counter = person === "all"
+      ? `<div class="stepper fixed" title="People"><button data-pm="-1" data-meal="${meal}">−</button><b>👥 ${people}</b><button data-pm="1" data-meal="${meal}">+</button></div>` : "";
+    return `<div class="mealrow">${lab}<button class="mealbtn" data-open="${rec.id}" data-people="${people}">🍽 ${esc(rec.name)} <span class="muted">›</span></button>${counter}</div>`;
+  }
+  if (e.custom_meal) return `<div class="mealrow">${lab}<span>${PRESET_ICON[e.custom_meal] || "✎"} ${esc(e.custom_meal)}</span></div>`;
+  return `<div class="mealrow">${lab}<span class="muted">— nothing planned —</span></div>`;
+}
 async function renderToday() {
   const el = $("tab-today");
-  const ws = iso(weekStart);
-  const rows = await check(db.from("meal_plan").select("*").eq("week_start", ws));
-  const row = rows.find(r => r.day === selectedDay) || {};
-  const rec = recipes.find(r => r.id === row.recipe_id);
-  const todayIdx = iso(mondayOf(new Date())) === ws ? (new Date().getDay() + 6) % 7 : -1;
+  const rows = await check(db.from("meal_plan").select("*").eq("week_start", iso(weekStart)));
+  const slots = buildSlots(rows);
+  const todayIdx = iso(weekStartOf(new Date())) === iso(weekStart) ? dayIdx(new Date()) : -1;
   const date = addDays(weekStart, selectedDay);
-  const people = row.people ?? DEFAULT_PEOPLE;
 
-  let body;
-  if (rec) {
-    const mult = scaleFor(rec, people);
-    const steps = (rec.steps || "").split("\n").map(x => x.trim()).filter(Boolean);
-    body = `
-      <div class="card">
-        <h2 style="margin:0 0 4px">${esc(rec.name)}</h2>
-        <div class="muted"><button class="btn ghost small" id="editRec" style="float:right">Edit recipe</button>${rec.minutes_text ? "⏱ " + esc(rec.minutes_text) + " · " : ""}written for ${fmtFrac(Number(rec.servings))} ${Number(rec.servings) === 1 ? "serving" : "servings"}</div>
-        <div class="row people">
-          <span>👥 People</span>
-          <div class="stepper fixed"><button data-pm="-1">−</button><b id="pcount">${people}</b><button data-pm="1">+</button></div>
-        </div>
-        ${Math.abs(mult - 1) > 0.001 ? `<div class="muted" style="margin-top:4px">Amounts scaled ×${fmtFrac(Math.round(mult * 100) / 100)}</div>` : ""}
-      </div>
-      <div class="card">
-        <h2 style="margin-top:0">Ingredients</h2>
-        <ul class="ing big">${rec.ingredients.map(i => `<li>${ingredientLine(i, mult)}</li>`).join("")}</ul>
-      </div>
-      <div class="card">
-        <h2 style="margin-top:0">Preparation</h2>
-        ${steps.length ? `<ol class="steps">${steps.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : `<span class="muted">No steps saved for this recipe.</span>`}
-        ${rec.notes ? `<p class="note">${esc(rec.notes)}</p>` : ""}
-      </div>`;
-  } else if (row.custom_meal) {
-    body = `<div class="card"><h2 style="margin:0">${esc(row.custom_meal)}</h2><p class="muted">A custom meal, so no recipe saved.</p></div>`;
-  } else {
-    body = `<div class="card muted">Nothing planned for this day yet. Pick a recipe in the <b>Plan</b> tab.</div>`;
-  }
+  const cards = MEALS.map(m => {
+    const slot = slots[`${selectedDay}|${m.id}`];
+    const inner = isSplit(slot)
+      ? PERSONS.map(p => todayRow(entryOf(selectedDay, m.id, slot, p.id), p.name, m.id, p.id)).join("")
+      : todayRow(entryOf(selectedDay, m.id, slot, "all"), null, m.id, "all");
+    return `<div class="card"><h2 style="margin:0 0 4px">${m.name}</h2>${inner}</div>`;
+  }).join("");
 
   el.innerHTML = `
     <div class="pills">
       ${DAYS.map((n, i) => `<button class="pill ${i === selectedDay ? "active" : ""} ${i === todayIdx ? "today" : ""}" data-d="${i}">${n.slice(0, 3)}</button>`).join("")}
     </div>
     <div class="muted" style="margin-bottom:8px">${DAYS[selectedDay]} ${date.getDate()}/${date.getMonth() + 1}${selectedDay === todayIdx ? " · today" : ""}</div>
-    ${body}`;
+    ${cards}
+    <p class="muted">Tap a recipe to see its ingredients and steps.</p>`;
 
   el.querySelectorAll(".pill").forEach(b => b.addEventListener("click", () => { selectedDay = Number(b.dataset.d); renderToday(); }));
-  if ($("editRec")) $("editRec").addEventListener("click", () => { editingId = rec.id; goTab("recipes"); window.scrollTo(0, 0); });
+  el.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => openRecipe(Number(b.dataset.open), Number(b.dataset.people))));
   el.querySelectorAll("[data-pm]").forEach(b => b.addEventListener("click", async () => {
-    const n = Math.max(1, Math.min(20, people + Number(b.dataset.pm)));
-    if (n === people) return;
-    await check(db.from("meal_plan").upsert({
-      week_start: ws, day: selectedDay, recipe_id: row.recipe_id ?? null, custom_meal: row.custom_meal ?? null, people: n
-    }, { onConflict: "week_start,day" }));
+    const meal = b.dataset.meal, cur = entryOf(selectedDay, meal, slots[`${selectedDay}|${meal}`], "all");
+    const n = clamp((cur.people ?? DEFAULT_PEOPLE) + Number(b.dataset.pm), 1, 20);
+    await saveEntry(selectedDay, meal, "all", { recipe_id: cur.recipe_id, custom_meal: cur.custom_meal, people: n });
     renderToday();
   }));
 }
 
 /* ---------- PLAN ---------- */
+function selValue(e) {
+  if (e.recipe_id) return "r:" + e.recipe_id;
+  if (e.custom_meal) return PRESETS.includes(e.custom_meal) ? "p:" + e.custom_meal : "c";
+  return "";
+}
+function entryEditor(e) {
+  const v = selValue(e);
+  return `<select data-sel>
+      <option value="">— nothing —</option>
+      ${PRESETS.map(p => `<option value="p:${esc(p)}" ${v === "p:" + p ? "selected" : ""}>${PRESET_ICON[p]} ${esc(p)}</option>`).join("")}
+      <option value="c" ${v === "c" ? "selected" : ""}>✎ Custom…</option>
+      <optgroup label="Recipes">${recipes.map(r => `<option value="r:${r.id}" ${v === "r:" + r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</optgroup>
+    </select>
+    <input type="text" data-custom class="${v === "c" ? "" : "hidden"}" placeholder="What are you having? (no groceries)" value="${v === "c" ? esc(e.custom_meal) : ""}">`;
+}
+function slotInner(day, meal) {
+  const slot = planSlots[`${day}|${meal}`], mName = MEALS.find(m => m.id === meal).name;
+  if (isSplit(slot)) {
+    return `<div class="slothead"><b>${mName}</b><button class="btn ghost small" data-merge>↩ Merge</button></div>` +
+      PERSONS.map(p => `<div class="entry" data-person="${p.id}"><span class="pname">${p.name}</span>${entryEditor(entryOf(day, meal, slot, p.id))}</div>`).join("");
+  }
+  const e = entryOf(day, meal, slot, "all");
+  const counter = e.recipe_id ? `<div class="row people"><span>👥 People</span><div class="stepper fixed"><button data-pm="-1">−</button><b>${e.people ?? DEFAULT_PEOPLE}</b><button data-pm="1">+</button></div></div>` : "";
+  return `<div class="slothead"><b>${mName}</b><button class="btn ghost small" data-split>👥 Per person</button></div>
+    <div class="entry" data-person="all">${entryEditor(e)}</div>${counter}`;
+}
 async function renderPlan() {
   const el = $("tab-plan");
-  const ws = iso(weekStart);
-  const rows = await check(db.from("meal_plan").select("*").eq("week_start", ws));
-  const byDay = Object.fromEntries(rows.map(r => [r.day, r]));
-  const people = {};
-  if (recipes.length === 0) {
-    el.innerHTML = `<div class="card muted">No recipes yet. Add some in the <b>Recipes</b> tab first (you can still type custom meals below).</div>`;
-  } else el.innerHTML = "";
-  DAYS.forEach((name, i) => {
-    const r = byDay[i] || {};
-    people[i] = r.people ?? DEFAULT_PEOPLE;
+  const rows = await check(db.from("meal_plan").select("*").eq("week_start", iso(weekStart)));
+  planSlots = buildSlots(rows);
+  el.innerHTML = DAYS.map((name, i) => {
     const d = addDays(weekStart, i);
-    const div = document.createElement("div");
-    div.className = "card day";
-    div.innerHTML = `
-      <label>${name} <span class="muted">${d.getDate()}/${d.getMonth()+1}</span></label>
-      <select data-day="${i}">
-        <option value="">— nothing / eating out —</option>
-        ${recipes.map(x => `<option value="${x.id}" ${r.recipe_id===x.id?"selected":""}>${esc(x.name)}</option>`).join("")}
-      </select>
-      <div class="row"><input type="text" data-custom="${i}" placeholder="…or a custom meal (no groceries)" value="${esc(r.custom_meal||"")}"></div>
-      <div class="row people">
-        <span>👥 People</span>
-        <div class="stepper fixed"><button data-pm="-1" data-day="${i}">−</button><b data-count="${i}">${people[i]}</b><button data-pm="1" data-day="${i}">+</button></div>
-      </div>`;
-    el.appendChild(div);
-  });
-  const save = async (i) => {
-    const sel = el.querySelector(`select[data-day="${i}"]`);
-    const txt = el.querySelector(`input[data-custom="${i}"]`);
-    await check(db.from("meal_plan").upsert({
-      week_start: ws, day: i,
-      recipe_id: sel.value ? Number(sel.value) : null,
-      custom_meal: txt.value.trim() || null,
-      people: people[i]
-    }, { onConflict: "week_start,day" }));
-  };
-  el.querySelectorAll("select").forEach(s => s.addEventListener("change", () => save(Number(s.dataset.day))));
-  el.querySelectorAll("input[data-custom]").forEach(s => s.addEventListener("change", () => save(Number(s.dataset.custom))));
-  el.querySelectorAll("[data-pm]").forEach(b => b.addEventListener("click", async () => {
-    const i = Number(b.dataset.day);
-    people[i] = Math.max(1, Math.min(20, people[i] + Number(b.dataset.pm)));
-    el.querySelector(`[data-count="${i}"]`).textContent = people[i];
-    await save(i);
-  }));
+    return `<div class="card day"><label>${name} <span class="muted">${d.getDate()}/${d.getMonth() + 1}</span></label>
+      ${MEALS.map(m => `<div class="slot" data-day="${i}" data-meal="${m.id}">${slotInner(i, m.id)}</div>`).join("")}</div>`;
+  }).join("");
 }
+// one pair of listeners for the whole plan (events are delegated)
+$("tab-plan").addEventListener("change", async (ev) => {
+  const t = ev.target, slotEl = t.closest(".slot"), entryEl = t.closest(".entry");
+  if (!slotEl || !entryEl) return;
+  const day = Number(slotEl.dataset.day), meal = slotEl.dataset.meal, person = entryEl.dataset.person;
+  const cur = entryOf(day, meal, planSlots[`${day}|${meal}`], person);
+  let recipe_id = null, custom_meal = null;
+  if (t.matches("select[data-sel]")) {
+    const v = t.value;
+    if (v.startsWith("r:")) recipe_id = Number(v.slice(2));
+    else if (v.startsWith("p:")) custom_meal = v.slice(2);
+    else if (v === "c") { const txt = entryEl.querySelector("[data-custom]"); txt.classList.remove("hidden"); txt.focus(); return; }
+  } else if (t.matches("input[data-custom]")) {
+    custom_meal = t.value.trim() || null;
+  } else return;
+  try {
+    await saveEntry(day, meal, person, { recipe_id, custom_meal, people: cur.people });
+    slotEl.innerHTML = slotInner(day, meal);     // the people counter may need to appear or disappear
+  } catch (e) {}
+});
+$("tab-plan").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button"), slotEl = ev.target.closest(".slot");
+  if (!b || !slotEl) return;
+  const day = Number(slotEl.dataset.day), meal = slotEl.dataset.meal, key = `${day}|${meal}`;
+  try {
+    if (b.dataset.pm) {
+      const cur = entryOf(day, meal, planSlots[key], "all");
+      await saveEntry(day, meal, "all", { recipe_id: cur.recipe_id, custom_meal: cur.custom_meal, people: clamp((cur.people ?? DEFAULT_PEOPLE) + Number(b.dataset.pm), 1, 20) });
+    } else if (b.hasAttribute("data-split")) {
+      const cur = entryOf(day, meal, planSlots[key], "all");
+      for (const p of PERSONS) await saveEntry(day, meal, p.id, { recipe_id: cur.recipe_id, custom_meal: cur.custom_meal, people: 1 });
+    } else if (b.hasAttribute("data-merge")) {
+      const c = entryOf(day, meal, planSlots[key], "caro"), j = entryOf(day, meal, planSlots[key], "jakob");
+      const same = c.recipe_id === j.recipe_id && c.custom_meal === j.custom_meal;
+      if (!same && !confirm("Caro and Jakob have different meals. Merge using Caro's?")) return;
+      const prev = entryOf(day, meal, planSlots[key], "all");
+      await saveEntry(day, meal, "all", { recipe_id: c.recipe_id, custom_meal: c.custom_meal, people: prev.people });
+      await check(db.from("meal_plan").delete().eq("week_start", iso(weekStart)).eq("day", day).eq("meal", meal).in("person", ["caro", "jakob"]));
+      delete planSlots[key].caro; delete planSlots[key].jakob;
+    } else return;
+    slotEl.innerHTML = slotInner(day, meal);
+  } catch (e) {}
+});
 
 /* ---------- GROCERIES ---------- */
 async function renderGroceries() {
   const el = $("tab-groceries");
   const ws = iso(weekStart);
   const [plan, state, extras] = await Promise.all([
-    check(db.from("meal_plan").select("recipe_id,people").eq("week_start", ws)),
-    check(db.from("grocery_state").select("item_key,checked").eq("week_start", ws)),
+    check(db.from("meal_plan").select("*").eq("week_start", ws)),
+    check(db.from("grocery_state").select("item_key,checked,qty_override").eq("week_start", ws)),
     check(db.from("extra_items").select("id,name").eq("week_start", ws).order("id")),
   ]);
   const checked = Object.fromEntries(state.map(s => [s.item_key, s.checked]));
+  const overrides = Object.fromEntries(state.filter(s => s.qty_override).map(s => [s.item_key, s.qty_override]));
 
-  // Aggregate ingredients across all planned recipes (a recipe planned twice counts twice).
+  // Add up ingredients over every planned recipe (each meal scaled to its number of people).
   const agg = new Map();
-  for (const p of plan) {
-    const rec = recipes.find(r => r.id === p.recipe_id);
+  for (const e of effectiveEntries(plan)) {
+    const rec = recipes.find(r => r.id === e.recipe_id);
     if (!rec) continue;
-    const mult = scaleFor(rec, p.people ?? DEFAULT_PEOPLE);   // people counter: 4-serving dish for 2 people = half
+    const mult = scaleFor(rec, e.people);
     for (const ing of rec.ingredients) {
-      const name = ing.name.trim(), lname = name.toLowerCase();
-      const { fam, factor, raw } = unitFamily(ing.unit);
+      const name = cleanName(ing.name), lname = name.toLowerCase(), aisle = aisleOf(lname);
+      const spice = aisle === SPICE_AISLE;                           // spices: name only, no amounts
+      const { fam, factor, raw } = spice ? { fam: "spice", factor: 1, raw: "" } : unitFamily(ing.unit);
       const key = lname + "|" + fam;
-      const cur = agg.get(key) || { key, name, lname, fam, raw, total: 0, hasQty: false };
-      if (ing.quantity !== null && ing.quantity !== undefined) { cur.total += Number(ing.quantity) * factor * mult; cur.hasQty = true; }
+      const cur = agg.get(key) || { key, name, lname, fam, raw, aisle, total: 0, hasQty: false };
+      if (!spice && ing.quantity !== null && ing.quantity !== undefined) { cur.total += Number(ing.quantity) * factor * mult; cur.hasQty = true; }
       agg.set(key, cur);
     }
   }
-  // If an ingredient appears with a quantity somewhere, drop the quantity-less duplicate lines.
+  // If an ingredient appears with a quantity somewhere, drop quantity-less duplicate lines.
   const withQty = new Set([...agg.values()].filter(i => i.hasQty).map(i => i.lname));
   const items = [...agg.values()].filter(i => i.hasQty || !withQty.has(i.lname));
-
   const groups = {};
-  for (const i of items) (groups[aisleOf(i.lname)] ||= []).push(i);
+  for (const i of items) (groups[i.aisle] ||= []).push(i);
 
-  const line = (key, label, done, extraId) => `
+  const line = (key, amountHtml, nameHtml, done, extraId) => `
     <div class="item ${done ? "done" : ""}">
       <input type="checkbox" data-key="${esc(key)}" ${done ? "checked" : ""}>
-      <span>${label}</span>
+      <span>${amountHtml}${nameHtml}</span>
       ${extraId ? `<button class="btn ghost small" data-del="${extraId}">✕</button>` : ""}
     </div>`;
+  const amountBtn = (i) => {
+    if (!i.hasQty) return "";
+    const computed = fmtAmount(i.fam, i.total, i.raw), shown = overrides[i.key] ?? computed;
+    return `<button class="qty ${overrides[i.key] ? "edited" : ""}" data-qkey="${esc(i.key)}" data-computed="${esc(computed)}" title="Tap to edit">${esc(shown)}</button>`;
+  };
 
   const aisleHtml = AISLE_ORDER.filter(a => groups[a]).map(a => `
       <h3>${a}</h3>
-      ${groups[a].sort((x, y) => x.name.localeCompare(y.name)).map(i =>
-        line(i.key, `${i.hasQty ? fmtAmount(i.fam, i.total, i.raw) + " " : ""}${esc(i.name)}`, !!checked[i.key])).join("")}`).join("");
-
+      ${groups[a].sort((x, y) => x.name.localeCompare(y.name)).map(i => line(i.key, amountBtn(i), esc(i.name), !!checked[i.key])).join("")}`).join("");
   const extrasHtml = extras.length
-    ? `<h3>🛒 Extras</h3>${extras.map(x => line("extra:" + x.id, esc(x.name), !!checked["extra:" + x.id], x.id)).join("")}`
-    : "";
+    ? `<h3>🛒 Extras</h3>${extras.map(x => line("extra:" + x.id, "", esc(x.name), !!checked["extra:" + x.id], x.id)).join("")}` : "";
 
   el.innerHTML = `
     <div class="card">
@@ -420,8 +574,8 @@ async function renderGroceries() {
 
     <div class="card bread">
       <div class="row">
-        <label for="breadQty">🍞 Bread</label>
-        <input type="number" id="breadQty" min="1" step="1" value="1">
+        <label for="breadQty" class="fixed" style="font-weight:600">🍞 Bread</label>
+        <input type="number" id="breadQty" min="1" step="1" value="1" style="max-width:80px">
         <button class="btn fixed" id="addBread">Add bread</button>
       </div>
     </div>
@@ -446,6 +600,25 @@ async function renderGroceries() {
   el.querySelectorAll("input[type=checkbox]").forEach(cb => cb.addEventListener("change", async () => {
     cb.closest(".item").classList.toggle("done", cb.checked);
     await check(db.from("grocery_state").upsert({ week_start: ws, item_key: cb.dataset.key, checked: cb.checked }, { onConflict: "week_start,item_key" }));
+  }));
+  // tap an amount to edit it; clear it (or type the original) to go back to the calculated amount
+  el.querySelectorAll(".qty").forEach(btn => btn.addEventListener("click", () => {
+    const inp = document.createElement("input");
+    inp.type = "text"; inp.className = "qtyedit"; inp.value = btn.textContent;
+    btn.replaceWith(inp); inp.focus(); inp.select();
+    let finished = false;
+    const finish = async (save) => {
+      if (finished) return; finished = true;
+      if (save) {
+        const v = inp.value.trim();
+        await check(db.from("grocery_state").upsert(
+          { week_start: ws, item_key: btn.dataset.qkey, qty_override: (!v || v === btn.dataset.computed) ? null : v },
+          { onConflict: "week_start,item_key" }));
+      }
+      renderGroceries();
+    };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); });
+    inp.addEventListener("blur", () => finish(true));
   }));
   el.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
     await check(db.from("extra_items").delete().eq("id", Number(b.dataset.del)));
@@ -472,14 +645,8 @@ async function renderGroceries() {
   });
 }
 
-/* ---------- RECIPES (add, edit, delete) ---------- */
+/* ---------- RECIPES (list, expanded view, add, edit, delete) ---------- */
 let editingId = null;
-function ingredientsToText(ings) {
-  return ings.map(i => {
-    const q = (i.quantity !== null && i.quantity !== undefined) ? num(Number(i.quantity)) + " " : "";
-    return `${q}${i.unit ? i.unit + " " : ""}${i.name}`;
-  }).join("\n");
-}
 function renderRecipes() {
   const el = $("tab-recipes");
   const editing = recipes.find(r => r.id === editingId) || null;
@@ -490,7 +657,7 @@ function renderRecipes() {
       <form id="recForm">
         <p><input type="text" id="recName" placeholder="Name (e.g. Spaghetti bolognese)" required></p>
         <div class="row" style="margin-bottom:4px">
-          <input type="number" id="recServ" min="1" step="0.5" title="Servings the quantities are written for">
+          <input type="number" id="recServ" min="0.5" step="0.5" title="Servings the quantities are written for">
           <input type="text" id="recTime" placeholder="Time (e.g. 30 min)">
         </div>
         <p class="muted" style="margin:0 0 8px">Servings the quantities are written for, and cooking time.</p>
@@ -505,15 +672,14 @@ function renderRecipes() {
       </form>
     </div>
     ${recipes.map(r => `
-      <div class="card" ${r.id === editingId ? 'style="outline:2px solid var(--accent)"' : ""}>
-        <div class="row"><b>${esc(r.name)}</b>
+      <div class="card recrow" data-open="${r.id}" ${r.id === editingId ? 'style="outline:2px solid var(--accent)"' : ""}>
+        <div class="row"><b>${esc(r.name)} <span class="muted">›</span></b>
           <button class="btn ghost small fixed" data-redit="${r.id}">Edit</button>
           <button class="btn ghost small fixed" data-rdel="${r.id}">Delete</button></div>
-        <div class="muted">${fmtFrac(Number(r.servings))} servings${r.minutes_text ? " · " + esc(r.minutes_text) : ""}</div>
-        <ul class="ing">${r.ingredients.map(i => `<li>${ingredientLine(i, 1)}</li>`).join("")}</ul>
+        <div class="muted">${fmtFrac(Number(r.servings))} servings${r.minutes_text ? " · " + esc(r.minutes_text) : ""} · ${r.ingredients.length} ingredients</div>
       </div>`).join("")}`;
 
-  // fill the form values via the DOM (safe for quotes/newlines)
+  // fill the form values through the DOM (safe for quotes and newlines)
   $("recName").value = editing ? editing.name : "";
   $("recServ").value = editing ? Number(editing.servings) : 2;
   $("recTime").value = editing ? (editing.minutes_text || "") : "";
@@ -536,7 +702,7 @@ function renderRecipes() {
       if (editing) {
         await check(db.from("recipes").update(fields).eq("id", editing.id));
         const oldIds = editing.ingredients.map(i => i.id);
-        // add the new ingredient rows first, then remove the old ones, so a failure never leaves the recipe empty
+        // add the new rows first, then remove the old ones, so a failure never leaves the recipe empty
         if (lines.length) await check(db.from("ingredients").insert(lines.map(i => ({ ...i, recipe_id: editing.id }))));
         if (oldIds.length) await check(db.from("ingredients").delete().in("id", oldIds));
         editingId = null;
@@ -547,6 +713,10 @@ function renderRecipes() {
       await loadRecipes(); renderRecipes();
     } catch (err) { $("recErr").textContent = err.message || String(err); }
   });
+  el.querySelectorAll(".recrow").forEach(card => card.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-redit],[data-rdel]")) return;
+    openRecipe(Number(card.dataset.open));
+  }));
   el.querySelectorAll("[data-redit]").forEach(b => b.addEventListener("click", () => {
     editingId = Number(b.dataset.redit); renderRecipes(); window.scrollTo(0, 0);
   }));

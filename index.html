@@ -234,9 +234,10 @@ function fmtAmount(fam, total, raw) {
 
 /* ---------- aisles ---------- */
 const SPICE_AISLE = "🧂 Spices & seasoning";
-const AISLE_ORDER = ["🥬 Fruit & vegetables","🥩 Meat & fish","🧀 Dairy, eggs & chilled","🍞 Bakery",
-  "🍝 Pasta, rice & canned","🫒 Oils, sauces & condiments","🥜 Baking, nuts & breakfast",
-  SPICE_AISLE,"🧊 Frozen","🧻 Household","🛒 Other"];
+// Order of the aisles on the grocery list (the order you walk through the shop).
+const AISLE_ORDER = ["🥩 Meat & fish","🥜 Baking, nuts & breakfast",SPICE_AISLE,"🫒 Oils, sauces & condiments",
+  "🍝 Pasta & rice","🧀 Dairy, eggs & chilled","🥬 Fruit & vegetables","🥫 Canned",
+  "🍞 Bakery","🧊 Frozen","🧻 Household","🛒 Other"];
 // First match wins, so order matters (e.g. "garlic powder" must hit spices before "garlic" hits produce).
 const AISLE_RULES = [
   ["🧊 Frozen",   /^frozen\b/],
@@ -245,7 +246,8 @@ const AISLE_RULES = [
   ["🥜 Baking, nuts & breakfast", /(walnut|\bnuts?\b|almond|chia|sesame seeds?|baking|cornstarch|flour|vanilla|sugar|\boats\b|cereal|muesli)/],
   [SPICE_AISLE, /(powder|oregano|chilli|chili|paprika|nutmeg|cumin|cinnamon|cayenne|seasoning|\bsalt\b|fleur|rosemary|thyme|nutritional yeast|spice|curry|turmeric)/],
   ["🥬 Fruit & vegetables", /^garlic\b/],   // "garlic, minced" would otherwise match "mince" (meat)
-  ["🍝 Pasta, rice & canned", /(canned|\bcan\b|chickpea|tomato paste|sugo|sweetcorn|broth|stock|pasta|macaroni|orzo|bulgur|quinoa|\brice\b|noodle|lentil|\bbeans?\b|couscous|spaghetti|fettuccine)/],
+  ["🥫 Canned", /(canned|\bcan\b|chickpea|tomato paste|sugo|sweetcorn|broth|stock|\bbeans?\b|lentil)/],
+  ["🍝 Pasta & rice", /(pasta|macaroni|orzo|bulgur|quinoa|\brice\b|noodle|couscous|spaghetti|fettuccine)/],
   ["🫒 Oils, sauces & condiments", /(\boil\b|vinegar|aioli|pesto|honey|maple|tahini|mayo|ketchup|mustard|sauce|\bjam\b)/],
   ["🥩 Meat & fish", /(chicken|bacon|beef|mince|salmon|fish|tuna|shrimp|prawn|\bham\b|sausage|pork|lamb|turkey|steak|meat)/],
   ["🧀 Dairy, eggs & chilled", /(milk|cheese|butter|cream|\beggs?\b|kefir|burrata|halloumi|parmesan|mozzarella|ricotta|cheddar|yogh?urt|hummus|gnocchi|skyr|quark|feta|tofu)/],

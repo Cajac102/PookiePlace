@@ -166,7 +166,7 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (id) => document.getElementById(id);
 
 /* ---------- settings you may want to change ---------- */
-const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];   // weeks run Monday to Sunday
+const DAYS = ["Saturday","Sunday","Monday","Tuesday","Wednesday","Thursday","Friday"];   // meal weeks run Saturday to Friday
 const PERSONS = [{ id: "caro", name: "Caro" }, { id: "jakob", name: "Jakob" }];
 const MEALS = [{ id: "lunch", name: "Lunch" }, { id: "dinner", name: "Dinner" }];
 const PRESETS = ["Leftovers", "At work", "Eating out"];            // extra choices in every meal's dropdown
@@ -189,12 +189,12 @@ function applyTheme(t) {
 })();
 $("themeBtn").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 
-/* ---------- dates (weeks run Monday to Sunday) ---------- */
+/* ---------- dates (meal weeks start on Saturday) ---------- */
 function iso(d) {
   const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,"0"), da = String(d.getDate()).padStart(2,"0");
   return `${y}-${m}-${da}`;
 }
-function dayIdx(d) { return (d.getDay() + 6) % 7; }                  // Monday = 0 ... Sunday = 6
+function dayIdx(d) { return (d.getDay() + 1) % 7; }                  // Saturday = 0 ... Friday = 6
 function weekStartOf(d) {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   x.setDate(x.getDate() - dayIdx(x));

@@ -10,14 +10,21 @@
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--ink); }
   main { max-width: 640px; margin: 0 auto; padding: 16px; }
-  .top { display:flex; align-items:center; justify-content:space-between; }
+  .top { display:flex; align-items:center; justify-content:space-between; position:relative; }
+  .row1 { display:flex; align-items:center; gap:10px; min-width:0; }
+  .row1 > button { flex:none; font-size:1.1rem; padding:4px 10px; }
+  .menu { position:absolute; top:100%; left:0; z-index:20; min-width:210px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:6px; box-shadow:0 6px 24px rgba(0,0,0,.18); }
+  .menu button { display:flex; align-items:center; gap:8px; width:100%; text-align:left; padding:10px; border:0; background:transparent; color:var(--ink); border-radius:8px; font-size:1rem; cursor:pointer; }
+  .menu button.active { background:var(--accent); color:#fff; }
+  .menu .av { display:inline-flex; width:22px; height:22px; border-radius:50%; align-items:center; justify-content:center; background:var(--line); color:var(--ink); font-size:.75rem; font-weight:700; }
+  .menu button.active .av { background:rgba(255,255,255,.3); color:#fff; }
   h1 { font-size: 1.3rem; margin: 8px 0 12px; }
   h2 { font-size: 1.05rem; margin: 20px 0 8px; }
   h3 { font-size: .95rem; margin: 14px 0 2px; padding-top: 8px; border-top: 1px solid var(--line); }
   h3:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
   nav { display:flex; gap:6px; margin-bottom:12px; }
-  nav button { flex:1; padding:10px 4px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:10px; font-size:1rem; cursor:pointer; }
+  nav button { flex:1; padding:10px 2px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:10px; font-size:.88rem; cursor:pointer; }
   nav button.active { background:var(--accent); color:#fff; border-color:var(--accent); }
   input, select, textarea, button { font: inherit; color: var(--ink); }
   input[type=text], input[type=email], input[type=password], input[type=number], select, textarea {
@@ -87,8 +94,16 @@
   <script src="./config.js"></script>
 
   <div class="top">
-    <h1>🍽️ Our Meal Planner</h1>
+    <div class="row1">
+      <button id="menuBtn" class="btn ghost small hidden" aria-label="Menu" aria-haspopup="true" aria-expanded="false">☰</button>
+      <h1 id="title">🍽️ Our Meal Planner</h1>
+    </div>
     <button id="themeBtn" class="btn ghost small" title="Dark / light mode">🌙</button>
+    <div id="menu" class="menu hidden" role="menu">
+      <button data-space="meals" role="menuitem">🍽️ Meal planner</button>
+      <button data-space="caro" role="menuitem"><span class="av">C</span> Caro's space</button>
+      <button data-space="jakob" role="menuitem"><span class="av">J</span> Jakob's space</button>
+    </div>
   </div>
 
   <!-- Login -->
@@ -109,6 +124,7 @@
       <button data-tab="plan">Plan</button>
       <button data-tab="groceries">Groceries</button>
       <button data-tab="recipes">Recipes</button>
+      <button data-tab="cardio" class="hidden">Cardio</button>
     </nav>
 
     <div id="weekbar" class="weekbar">
@@ -121,6 +137,7 @@
     <div id="tab-plan" class="hidden"></div>
     <div id="tab-groceries" class="hidden"></div>
     <div id="tab-recipes" class="hidden"></div>
+    <div id="tab-cardio" class="hidden"></div>
 
     <p class="muted" style="text-align:center"><button class="btn ghost small" id="logout">Sign out</button></p>
   </section>
@@ -149,7 +166,7 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (id) => document.getElementById(id);
 
 /* ---------- settings you may want to change ---------- */
-const DAYS = ["Saturday","Sunday","Monday","Tuesday","Wednesday","Thursday","Friday"];   // weeks run Saturday to Friday
+const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];   // weeks run Monday to Sunday
 const PERSONS = [{ id: "caro", name: "Caro" }, { id: "jakob", name: "Jakob" }];
 const MEALS = [{ id: "lunch", name: "Lunch" }, { id: "dinner", name: "Dinner" }];
 const PRESETS = ["Leftovers", "At work", "Eating out"];            // extra choices in every meal's dropdown
@@ -172,12 +189,12 @@ function applyTheme(t) {
 })();
 $("themeBtn").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 
-/* ---------- dates (weeks start on Saturday) ---------- */
+/* ---------- dates (weeks run Monday to Sunday) ---------- */
 function iso(d) {
   const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,"0"), da = String(d.getDate()).padStart(2,"0");
   return `${y}-${m}-${da}`;
 }
-function dayIdx(d) { return (d.getDay() + 1) % 7; }                  // Saturday = 0 ... Friday = 6
+function dayIdx(d) { return (d.getDay() + 6) % 7; }                  // Monday = 0 ... Sunday = 6
 function weekStartOf(d) {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   x.setDate(x.getDate() - dayIdx(x));
@@ -335,28 +352,69 @@ async function init() {
   const { data: { session } } = await db.auth.getSession();
   $("login").classList.toggle("hidden", !!session);
   $("app").classList.toggle("hidden", !session);
-  if (session) { await loadRecipes(); render(); }
+  $("menuBtn").classList.toggle("hidden", !session);
+  window.__loggedIn = !!session;
+  closeMenu();
+  if (session) { await loadRecipes(); const { sp, tb } = parseHash(); space = sp; tab = tb; render(); }
 }
 
 /* ---------- navigation ---------- */
-function goTab(t) {
-  tab = t;
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x.dataset.tab === t));
+// Spaces: "meals" (landing page, shared) and one per person. Each person's space holds their cardio plan.
+const SPACES = {
+  meals: { title: "🍽️ Our Meal Planner", tabs: ["today","plan","groceries","recipes"] },
+  caro:  { title: "Caro's space",        tabs: ["cardio"] },
+  jakob: { title: "Jakob's space",       tabs: ["cardio"] },
+};
+let space = "meals";
+function parseHash() {
+  const [sp, tb] = location.hash.replace(/^#\/?/, "").split("/");
+  if (!SPACES[sp]) return { sp: "meals", tb: "today" };
+  return { sp, tb: SPACES[sp].tabs.includes(tb) ? tb : SPACES[sp].tabs[0] };
+}
+function navigate(sp, tb, push = true) {
+  if (!SPACES[sp]) sp = "meals";
+  if (!SPACES[sp].tabs.includes(tb)) tb = SPACES[sp].tabs[0];
+  space = sp; tab = tb;
+  const h = `#/${sp}/${tb}`;
+  if (push && location.hash !== h) history.pushState(null, "", h);
+  closeMenu();
   render();
 }
+function goTab(t) { navigate(space, t); }
+function renderNav() {
+  const tabs = SPACES[space].tabs;
+  document.querySelectorAll("nav button").forEach(x => {
+    x.classList.toggle("hidden", !tabs.includes(x.dataset.tab));
+    x.classList.toggle("active", x.dataset.tab === tab);
+  });
+  $("title").textContent = SPACES[space].title;
+  document.querySelectorAll("#menu button").forEach(x => x.classList.toggle("active", x.dataset.space === space));
+}
+function closeMenu() { $("menu").classList.add("hidden"); $("menuBtn").setAttribute("aria-expanded", "false"); }
+$("menuBtn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const open = $("menu").classList.toggle("hidden") === false;
+  $("menuBtn").setAttribute("aria-expanded", String(open));
+});
+document.querySelectorAll("#menu button").forEach(b => b.addEventListener("click", () => navigate(b.dataset.space, null)));
+document.addEventListener("click", (e) => { if (!e.target.closest("#menu")) closeMenu(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
+window.addEventListener("popstate", () => { const { sp, tb } = parseHash(); if (window.__loggedIn) navigate(sp, tb, false); });
 document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => goTab(b.dataset.tab)));
 $("prevWeek").addEventListener("click", () => { weekStart = addDays(weekStart, -7); render(); });
 $("nextWeek").addEventListener("click", () => { weekStart = addDays(weekStart, 7); render(); });
 
 function render() {
-  $("weekbar").classList.toggle("hidden", tab === "recipes");
+  renderNav();
+  $("weekbar").classList.toggle("hidden", space !== "meals" || tab === "recipes");   // the cardio plan has its own week navigation
   const end = addDays(weekStart, 6);
   $("weekLabel").textContent = `${weekStart.toLocaleDateString("en-GB",{day:"numeric",month:"short"})} – ${end.toLocaleDateString("en-GB",{day:"numeric",month:"short"})}`;
-  for (const t of ["today","plan","groceries","recipes"]) $("tab-"+t).classList.toggle("hidden", t !== tab);
+  for (const t of ["today","plan","groceries","recipes","cardio"]) $("tab-"+t).classList.toggle("hidden", t !== tab);
   if (tab === "today") renderToday();
   if (tab === "plan") renderPlan();
   if (tab === "groceries") renderGroceries();
   if (tab === "recipes") renderRecipes();
+  if (tab === "cardio") { if (window.renderCardio) window.renderCardio(space); else $("tab-cardio").innerHTML = '<div class="card muted">cardio.js is missing. Upload it next to index.html.</div>'; }
 }
 
 /* ---------- data ---------- */
@@ -732,5 +790,6 @@ function renderRecipes() {
 
 init();
 </script>
+<script src="./cardio.js"></script>
 </body>
 </html>

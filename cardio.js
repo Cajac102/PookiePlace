@@ -7,14 +7,19 @@
 const PLAN_WEEKS = 52;
 const RUN_HR_LIMIT = 150;                       // HR at which run-walk sessions switch to walking
 const RULES = { riseBpm: 5, minReadings: 3, noImproveWeek: 26, improveBpm: 2 };
-const CHECKPOINTS = [                           // targets, not guarantees
-  { week: 13, label: "M3",  lo: 64, hi: 65 },
-  { week: 26, label: "M6",  lo: 62, hi: 63 },
-  { week: 39, label: "M9",  lo: 60, hi: 61 },
-  { week: 52, label: "M12", lo: 60, hi: 61 },
-];
-const DEFAULTS = { start_date: "2027-01-01", baseline_rhr: 67, target_rhr: 60, age: 29, est_max_hr: 190,
-                   easy_hr_ceiling: 133, hard_lo: 160, hard_hi: 175, repeat_weeks: [] };
+// Expected RHR at the checkpoints, as a share of the planned drop (start -> target). For 67 -> 60 this gives 64-65, 62-63, 60-61.
+const CP_FRACTIONS = [{ week: 13, label: "M3", lo: 3 / 7, hi: 2 / 7 }, { week: 26, label: "M6", lo: 5 / 7, hi: 4 / 7 },
+                      { week: 39, label: "M9", lo: 1, hi: 6 / 7 }, { week: 52, label: "M12", lo: 1, hi: 6 / 7 }];
+const checkpoints = () => { const b = S.baseline_rhr, d = Math.max(0, b - S.target_rhr);
+  return CP_FRACTIONS.map((c) => ({ week: c.week, label: c.label, lo: Math.round(b - d * c.lo), hi: Math.round(b - d * c.hi) })); };
+const DEFAULTS_BY_SPACE = {
+  caro:  { start_date: "2027-01-01", baseline_rhr: 67, target_rhr: 60, age: 29, est_max_hr: 190,
+           easy_hr_ceiling: 133, hard_lo: 160, hard_hi: 175, profile: "standard", repeat_weeks: [] },
+  // Jakob: 27, RHR 60, goal under 55, fitter, so the plan builds up faster
+  jakob: { start_date: "2027-01-01", baseline_rhr: 60, target_rhr: 54, age: 27, est_max_hr: 193,
+           easy_hr_ceiling: 135, hard_lo: 162, hard_hi: 178, profile: "fast", repeat_weeks: [] },
+};
+let DEFAULTS = DEFAULTS_BY_SPACE.caro;
 const PHASES = {
   1: { name: "Base",        blurb: "Build easy volume. Running is introduced slowly with run-walk." },
   2: { name: "Build",       blurb: "Longer easy sessions, continuous jogging, gentle intervals." },
@@ -30,9 +35,18 @@ const HABITS = [
 
 /* ================= the 52-week generator ================= */
 // Recovery weeks are every 4th week (4, 8, ... 52): durations/repeats x 0.7, rounded.
-function genWeek(w) {
+// profile "fast" compresses the same progression: it reaches each stage sooner (e.g. continuous jogging from week 9
+// instead of week 14). Recovery weeks stay every 4th calendar week. Every profile has a run (session B) every week.
+function fastEquivalent(w) {
+  if (w <= 8)  return Math.round(1 + (w - 1) * 12 / 7);        // base: weeks 1-8   -> standard weeks 1-13
+  if (w <= 20) return 14 + Math.round((w - 9) * 12 / 11);      // build: weeks 9-20  -> 14-26
+  if (w <= 36) return 27 + Math.round((w - 21) * 12 / 15);     // quality: 21-36     -> 27-39
+  return 40 + Math.round((w - 37) * 12 / 15);                  // consolidate: 37-52 -> 40-52
+}
+function genWeek(cal, profile) {
+  const w = profile === "fast" ? fastEquivalent(cal) : cal;
   const phase = w <= 13 ? 1 : w <= 26 ? 2 : w <= 39 ? 3 : 4;
-  const recovery = w % 4 === 0;
+  const recovery = cal % 4 === 0;
   const r = (n) => recovery ? Math.round(n * 7 / 10) : n;      // x0.7 without floating-point surprises (31.5 -> 32)
   const A_OPTS = ["Elliptical", "Stair master", "Treadmill incline walk"];
   const C_OPTS = ["Elliptical", "Stair master", "Treadmill incline", "Park hills"];
@@ -85,7 +99,7 @@ function genWeek(w) {
   }
   C.modalities = C_OPTS; C.suggested = null;
 
-  return { week: w, phase, phaseName: PHASES[phase].name, recovery, sessions: [A, B, C] };
+  return { week: cal, phase, phaseName: PHASES[phase].name, recovery, sessions: [A, B, C] };
 }
 const OPTIONAL_WALK = { slot: "OPT", title: "Optional easy walk", minutes: "20–30", intensity: "easy",
   modalities: ["Park", "Treadmill"], suggested: null,
@@ -237,7 +251,7 @@ function chartSvg() {
   let g = "";
   for (let v = yMin; v <= yMax; v += 2) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="txt" x="${L - 5}" y="${Y(v) + 3}" text-anchor="end">${v}</text>`;
   g += `<text class="txt" x="${L}" y="${H - 8}">Start</text>`;
-  CHECKPOINTS.forEach((c) => {
+  checkpoints().forEach((c) => {
     const x = L + (c.week * 7 / span) * (W - L - R);
     g += `<text class="txt" x="${x}" y="${H - 8}" text-anchor="middle">${c.label}</text>`;
     const y1 = Y(c.hi), y2 = Y(c.lo), h = Math.max(6, y2 - y1);
@@ -297,7 +311,7 @@ function paint() {
   } else if (pw > PLAN_WEEKS) {
     weekBody = `<div class="card"><b>🎉 Plan complete.</b><div class="muted">You have finished all ${PLAN_WEEKS} weeks. Keep repeating the Phase 4 weeks to maintain your fitness.</div></div>`;
   } else {
-    const wk = genWeek(pw);
+    const wk = genWeek(pw, S.profile);
     const doneCount = wk.sessions.filter((s) => (sessions[`${k}|${s.slot}`] || {}).done).length;
     const total = wk.sessions.reduce((a, s) => a + s.minutes, 0);
     const chips = Array.from({ length: 7 }, (_, i) => {
@@ -314,7 +328,7 @@ function paint() {
       ${wk.sessions.map((s) => sessionCard(s, k)).join("")}
       ${sessionCard(OPTIONAL_WALK, k)}`;
   }
-  const phase = pw >= 1 && pw <= PLAN_WEEKS ? genWeek(pw) : null;
+  const phase = pw >= 1 && pw <= PLAN_WEEKS ? genWeek(pw, S.profile) : null;
 
   /* RHR */
   const recent = readings.slice(-12).reverse();
@@ -330,12 +344,12 @@ function paint() {
       ? `<b>7-day average: ${a7.avg.toFixed(1)} bpm</b> <span class="muted">(${a7.n} readings)</span> · ${a7.avg <= S.target_rhr ? "🎯 at or below target" : (a7.avg - S.target_rhr).toFixed(1) + " above target " + S.target_rhr}`
       : `<span class="muted">Need at least ${RULES.minReadings} readings in the last 7 days to show an average.</span>`}</div>
     ${chartSvg()}
-    <div class="muted" style="margin-top:6px">Expected (targets, not guarantees): about 64–65 at month 3, 62–63 at month 6, 60–61 at months 9–12.</div>
+    <div class="muted" style="margin-top:6px">Expected (targets, not guarantees): about ${(() => { const c = checkpoints(), f = (x) => x.lo === x.hi ? x.lo : x.lo + "–" + x.hi; return `${f(c[0])} at month 3, ${f(c[1])} at month 6, ${f(c[2])} at months 9–12`; })()}.</div>
     ${recent.length ? `<details><summary>Recent readings</summary><div class="c-list">${recent.map((r) => `<div><span>${fmtDay(r.log_date)}</span><span>${r.rhr} bpm <button class="btn ghost small" data-rdel="${r.log_date}" aria-label="Delete">✕</button></span></div>`).join("")}</div></details>` : ""}`;
 
   /* settings + help + overview */
   const sf = (label, name, val, type = "number") => `<div><label>${label}</label><input type="${type}" name="${name}" value="${esc(val)}" required></div>`;
-  const overview = Array.from({ length: PLAN_WEEKS }, (_, i) => genWeek(i + 1)).map((w) =>
+  const overview = Array.from({ length: PLAN_WEEKS }, (_, i) => genWeek(i + 1, S.profile)).map((w) =>
     `<tr class="${w.recovery ? "rec" : ""} ${w.week === pwToday ? "cur" : ""}"><td>${w.week}</td><td>${w.sessions[0].short}</td><td>${w.sessions[1].short}</td><td>${w.sessions[2].short}</td><td>${w.recovery ? "recovery" : PHASES[w.phase].name}</td></tr>`).join("");
 
   el.innerHTML = `
@@ -373,6 +387,7 @@ function paint() {
         ${sf("Starting RHR", "baseline_rhr", S.baseline_rhr)}${sf("Target RHR", "target_rhr", S.target_rhr)}
         ${sf("Estimated max HR", "est_max_hr", S.est_max_hr)}${sf("Easy HR ceiling", "easy_hr_ceiling", S.easy_hr_ceiling)}
         ${sf("Hard zone from", "hard_lo", S.hard_lo)}${sf("Hard zone to", "hard_hi", S.hard_hi)}
+        <div style="grid-column:1/-1"><label>Build-up speed</label><select name="profile"><option value="standard" ${S.profile !== "fast" ? "selected" : ""}>Standard (gradual)</option><option value="fast" ${S.profile === "fast" ? "selected" : ""}>Faster (for a fitter start)</option></select></div>
         <div style="grid-column:1/-1"><button class="btn small" type="submit">Save settings</button></div>
       </form>
       <div class="muted" style="margin-top:6px">Easy ceiling ${S.easy_hr_ceiling} is about 70% of a working max of ${S.est_max_hr}. Always pair it with the talk test.</div>
@@ -416,6 +431,7 @@ async function loadAll() {
     check(db.from("cardio_habits").select("log_date,habit").eq("space", who).eq("log_date", today)),
   ]);
   S = { ...DEFAULTS, ...(sRows[0] || {}) };
+  if (!S.profile) S.profile = DEFAULTS.profile;
   S.repeat_weeks = S.repeat_weeks || [];
   readings = rr;
   sessions = {}; ss.forEach((r) => { sessions[`${r.week}|${r.slot}`] = r; });
@@ -424,7 +440,7 @@ async function loadAll() {
 async function saveSettings(patch) {
   S = { ...S, ...patch };
   await check(db.from("cardio_settings").upsert({ space: who, start_date: S.start_date, baseline_rhr: S.baseline_rhr, target_rhr: S.target_rhr,
-    age: S.age, est_max_hr: S.est_max_hr, easy_hr_ceiling: S.easy_hr_ceiling, hard_lo: S.hard_lo, hard_hi: S.hard_hi, repeat_weeks: S.repeat_weeks },
+    age: S.age, est_max_hr: S.est_max_hr, easy_hr_ceiling: S.easy_hr_ceiling, hard_lo: S.hard_lo, hard_hi: S.hard_hi, profile: S.profile, repeat_weeks: S.repeat_weeks },
     { onConflict: "space" }));
 }
 async function saveSession(k, slot, f) {
@@ -492,7 +508,7 @@ el.addEventListener("submit", async (ev) => {
     } else if (f.id === "cSettings") {
       const g = (n) => f.querySelector(`[name=${n}]`).value, n = (k) => intOrNull(g(k));
       await saveSettings({ start_date: g("start_date"), age: n("age"), baseline_rhr: n("baseline_rhr"), target_rhr: n("target_rhr"),
-        est_max_hr: n("est_max_hr"), easy_hr_ceiling: n("easy_hr_ceiling"), hard_lo: n("hard_lo"), hard_hi: n("hard_hi") });
+        est_max_hr: n("est_max_hr"), easy_hr_ceiling: n("easy_hr_ceiling"), hard_lo: n("hard_lo"), hard_hi: n("hard_hi"), profile: g("profile") === "fast" ? "fast" : "standard" });
       viewWeek = Math.max(1, calWeekOf(todayIso()));
       paint();
     }
@@ -502,7 +518,7 @@ el.addEventListener("submit", async (ev) => {
 /* ================= entry point used by index.html ================= */
 window.renderCardio = async function (spaceArg) {
   const next = spaceArg === "jakob" ? "jakob" : "caro";
-  if (next !== who) { who = next; viewWeek = null; S = { ...DEFAULTS }; readings = []; sessions = {}; habitsToday = new Set(); }
+  if (next !== who) { who = next; viewWeek = null; DEFAULTS = DEFAULTS_BY_SPACE[who]; S = { ...DEFAULTS }; readings = []; sessions = {}; habitsToday = new Set(); }
   const mine = who;
   try {
     await loadAll();
@@ -515,5 +531,5 @@ window.renderCardio = async function (spaceArg) {
   if (viewWeek === null) viewWeek = Math.max(1, calWeekOf(todayIso()));
   paint();
 };
-window.__cardio = { genWeek, PLAN_WEEKS };      // exposed for testing
+window.__cardio = { genWeek, fastEquivalent, PLAN_WEEKS };      // exposed for testing
 })();
